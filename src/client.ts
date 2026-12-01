@@ -692,10 +692,8 @@ function quotaRingWindows(account: AccountSnapshot | null | undefined) {
  * percentages, the plain glyph when no window carries a denominator, and nothing
  * at all for balance accounts — a currency amount has no period to draw.
  *
- * A retained stale snapshot keeps its last windows for diagnosis, but the chip
- * value suppresses them. Gating the arcs on the windows alone would then paint a
- * fresh-looking remainder beside "—", so the shape shares the value's predicate:
- * no usable value under this metric, no arcs.
+ * A retained stale snapshot keeps its last windows for diagnosis. Gate the
+ * arcs on the same usable-value predicate as the composer readout.
  */
 function composerQuotaShape(
   account: AccountSnapshot | null | undefined,
@@ -1339,16 +1337,6 @@ function ModelQuotaReadout({
 }) {
   const translate: Translate = (key, params) =>
     interpolate(t !== void 0 ? t(key) : key, params)
-  const zh =
-    typeof document !== 'undefined' &&
-    (
-      document.documentElement?.lang ||
-      (typeof navigator === 'object' ? navigator.language : '') ||
-      ''
-    )
-      .toLowerCase()
-      .startsWith('zh')
-  const label = (cn: string, en: string) => (zh ? cn : en)
   const providerId = useSessionProviderId(sessionId)
   const [snapshot, setSnapshot] = react.useState<Payload | null>(null)
   react.useEffect(() => {
@@ -1395,43 +1383,20 @@ function ModelQuotaReadout({
   const account = snapshot?.account?.id === providerId ? snapshot.account : null
   const metric = snapshot?.displayMetric ?? 'auto'
   const amount = badgeAccountValue(account, metric)
-  const alert =
-    amount !== null && amount.value <= 5
-      ? 'critical'
-      : amount === null
-        ? 'unavailable'
-        : 'normal'
-  const windows = Array.isArray(account?.windows) ? account.windows : []
+  if (account === null || amount === null) return null
+  const alert = amount.value <= 5 ? 'critical' : 'normal'
+  const windows = Array.isArray(account.windows) ? account.windows : []
   const title = [
-    account?.displayName ?? providerId,
+    account.displayName ?? providerId,
     ...windows.map((entry) => {
       const value = Number.isFinite(entry?.remainingPercent)
         ? Math.round(entry.remainingPercent!) + '%'
         : '?'
       return [entry?.label || entry?.kind || 'Quota', value].join(': ')
     }),
-    account?.balance && typeof account.balance!.remaining === 'number'
+    account.balance && typeof account.balance.remaining === 'number'
       ? 'Balance: ' +
-        fmtCurrency(account.balance!.remaining, account.balance!.currency)
-      : null,
-    account === null || account.status !== 'ok'
-      ? [
-          label('状态：', 'Status: ') +
-            (account === null
-              ? label('加载中…', 'loading')
-              : subscriptionStatusLabel(account.status, translate)),
-          account === null
-            ? null
-            : diagnosticReasonText(account.reason, translate),
-          account !== null &&
-          Array.isArray(account.missingCredentials) &&
-          account.missingCredentials.length > 0
-            ? label('缺少凭据：', 'Missing credentials: ') +
-              account.missingCredentials.join(', ')
-            : null,
-        ]
-          .filter(Boolean)
-          .join('\n')
+        fmtCurrency(account.balance.remaining, account.balance.currency)
       : null,
   ]
     .filter(Boolean)
@@ -1443,7 +1408,7 @@ function ModelQuotaReadout({
     {
       provider: {
         id: providerId,
-        displayName: account?.displayName ?? providerId,
+        displayName: account.displayName ?? providerId,
       },
       account,
       translate,
@@ -1457,9 +1422,9 @@ function ModelQuotaReadout({
       {
         className: 'usg_composerQuota',
         tabIndex:
-          account?.mode === 'subscription' && windows.length > 0 ? 0 : void 0,
+          account.mode === 'subscription' && windows.length > 0 ? 0 : void 0,
         title:
-          account?.mode === 'subscription' && windows.length > 0
+          account.mode === 'subscription' && windows.length > 0
             ? void 0
             : title,
         role: 'status',
@@ -1480,7 +1445,7 @@ function ModelQuotaReadout({
         react.createElement(
           'span',
           { key: 'value', className: 'usg_composerQuotaValue' },
-          amount?.display ?? '—',
+          amount.display,
         ),
       ].filter(Boolean),
     ),

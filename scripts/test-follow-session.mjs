@@ -124,15 +124,24 @@ await flush(()=>renderer.root.findAll(node=>node.type==='div'&&node.props.classN
 assert.equal(renderer.root.findAllByProps({'data-usage-stats-quota-preview':true}).length,0,'composer balances never gain quota hover');
 assert.match(renderer.root.findByProps({'data-provider-quota-chip':a}).props.title,/Balance:/,'balance text tooltip remains unchanged');
 await flush(()=>renderer.unmount());
-// A retained stale snapshot keeps its windows, but the chip must not paint an arc
-// while its percentage is suppressed.
-globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({ok:true,displayMetric:'auto',account:{id:b,mode:'subscription',adapter:'quota-source',status:'rate-limited',stale:true,windows:[{kind:'weekly',remainingPercent:61,usedPercent:39}]}})});
+// Missing, stale or mismatched quota data must leave no composer chip.
 await flush(()=>dir.store.set(selection(b)));
-await flush(()=>{renderer=Renderer.create(React.createElement(ex.ModelQuotaReadout,{sessionId:'main',t:k=>k}),{createNodeMock:()=>trigger});});
-const staleChip=renderer.root.findByProps({'data-provider-quota-chip':b});
-assert.equal(staleChip.props['data-shape'],'glyph','a stale quota falls back to the plain glyph');
-assert.equal(renderer.root.findAllByProps({className:'usg_composerQuotaRing'}).length,0,'a stale quota must not paint a progress arc');
-assert.equal(renderer.root.findByProps({className:'usg_composerQuotaValue'}).props.children,'—','a stale quota keeps the em-dash placeholder');
+const weekly = {kind:'weekly',remainingPercent:61,usedPercent:39};
+const subscription = {id:b,mode:'subscription',adapter:'quota-source',status:'ok',windows:[weekly]};
+for(const payload of [
+  {ok:true,account:null},
+  {ok:true,account:{...subscription,status:'rate-limited',stale:true}},
+  {ok:true,account:subscription,displayMetric:'window:monthly'},
+]) {
+  globalThis.fetch=async()=>({ok:true,status:200,json:async()=>payload});
+  await flush(()=>{renderer=Renderer.create(React.createElement(ex.ModelQuotaReadout,{sessionId:'main',t:k=>k}));});
+  assert.equal(renderer.toJSON(),null,'unavailable quota must render nothing');
+  await flush(()=>renderer.unmount());
+}
+// A known zero quota is still useful.
+globalThis.fetch=async()=>({ok:true,status:200,json:async()=>({ok:true,account:{...subscription,windows:[{...weekly,remainingPercent:0,usedPercent:100}]}})});
+await flush(()=>{renderer=Renderer.create(React.createElement(ex.ModelQuotaReadout,{sessionId:'main',t:k=>k}));});
+assert.equal(renderer.root.findByProps({className:'usg_composerQuotaValue'}).props.children,'0%');
 await flush(()=>renderer.unmount());
 setFollowServices(null);globalThis.fetch=subscriptionFetch;
 console.log('SESSION FOLLOW CONTROLLER + COMPOSER QUOTA HOVER INTEGRATION TESTS PASSED');
