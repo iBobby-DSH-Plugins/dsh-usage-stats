@@ -17,7 +17,7 @@
 在 DSH 的 **插件 → 添加 → Git 仓库** 输入：
 
 ```text
-https://github.com/iBobbyTS/dsh-usage-stats.git
+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git
 ```
 
 选择实际使用的 profile：Desktop 为 `desktop`，CLI web 通常为 `web`。只保留一份安装，避免与旧手工 Cordis 注册重复。安装后重启对应 DSH Host；Desktop 需完全退出后重新打开，只刷新窗口不会加载新的服务端代码。
@@ -37,6 +37,6 @@ https://github.com/iBobbyTS/dsh-usage-stats.git
 - [使用、导出、API 与兼容边界](docs/usage-and-api.md)
 - [继承历史计量](docs/pr153-accounting-review.md) · [跟随主会话](docs/follow-current-session.md)
 - [Host 额度协议](docs/quota-service-contract.md) · [OpenCode 用量来源](docs/opencode-usage-sources.md)
-- [开发与分发](docs/development.md) · [开发规范](https://github.com/iBobbyTS/dsh-usage-stats/blob/main/AGENTS.md) · [安全策略](SECURITY.md)
+- [开发与分发](docs/development.md) · [开发规范](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/AGENTS.md) · [安全策略](SECURITY.md)
 
-Fork 问题请提交到 [iBobbyTS/dsh-usage-stats](https://github.com/iBobbyTS/dsh-usage-stats/issues)。[MIT](LICENSE)。
+Fork 问题请提交到 [iBobby-DSH-Plugins/dsh-usage-stats](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues)。[MIT](LICENSE)。

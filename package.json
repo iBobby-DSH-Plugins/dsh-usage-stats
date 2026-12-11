@@ -4,13 +4,13 @@
   "version": "0.3.7",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/iBobbyTS/dsh-usage-stats.git"
+    "url": "git+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git"
   },
   "engines": {
     "dsh": ">=0.2.2-rc.1"
   },
-  "homepage": "https://github.com/iBobbyTS/dsh-usage-stats#readme",
-  "bugs": "https://github.com/iBobbyTS/dsh-usage-stats/issues",
+  "homepage": "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats#readme",
+  "bugs": "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues",
   "keywords": [
     "deepseek",
     "deepseek-harness",

@@ -21,7 +21,7 @@ node scripts/check-balance.mjs
 
 ## Fork distribution
 
-This fork is installed from `https://github.com/iBobbyTS/dsh-usage-stats.git` or from a local tarball built from the intended commit. The internal package name remains `@ychris12138/dsh-usage-stats`; the upstream npm package and Community Market source do not deliver this fork. Do not infer registry publication from the version in `package.json`.
+This fork is installed from `https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git` or from a local tarball built from the intended commit. The internal package name remains `@ychris12138/dsh-usage-stats`; the upstream npm package and Community Market source do not deliver this fork. Do not infer registry publication from the version in `package.json`.
 
 For a local candidate, run `npm pack --json` and install the resulting `.tgz` in the intended DSH profile. Restart that profile's Host; a browser refresh alone cannot reload Host code. Report installed-runtime acceptance separately from source tests.
 

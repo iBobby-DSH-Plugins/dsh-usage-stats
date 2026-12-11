@@ -18,8 +18,8 @@ const [pkg, lock, patch, client, readme] = await Promise.all([
 assert.equal(pkg.name, EXPECTED_PACKAGE_NAME, "unexpected scoped npm package identity");
 assert.match(pkg.version, SEMVER, "package version must be valid SemVer");
 assert.equal(pkg.repository?.url, EXPECTED_REPOSITORY, "repository metadata drifted");
-assert.equal(pkg.homepage, "https://github.com/iBobbyTS/dsh-usage-stats#readme", "homepage metadata drifted");
-assert.equal(pkg.bugs, "https://github.com/iBobbyTS/dsh-usage-stats/issues", "bugs metadata drifted");
+assert.equal(pkg.homepage, "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats#readme", "homepage metadata drifted");
+assert.equal(pkg.bugs, "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues", "bugs metadata drifted");
 assert.equal(pkg.publishConfig?.access, "public", "scoped package must publish with public access");
 assert.equal(pkg.main, "lib/index.js");
 assert.equal(pkg.exports?.["."], "./lib/index.js");
@@ -47,6 +47,6 @@ assert.doesNotMatch(patch, new RegExp(`^\\s*name:\\s*${escapedName}\\s*$`, "m"),
 assert.match(client, new RegExp(`__ModuleLoader__\\.load\\(\\{\\s*id:\\s*"${escapedName}"`, "s"), "browser loader identity must match package name");
 assert.match(client, new RegExp(`tag\\.dataset\\.plugin\\s*=\\s*"${escapedName}"`), "client style ownership identity must match package name");
 assert.match(readme, new RegExp(`<!--\\s*stable-version:\\s*${pkg.version.replaceAll(".", "\\.")}\\s*-->`), "README stable-version marker must match package version");
-assert.ok(readme.includes("https://github.com/iBobbyTS/dsh-usage-stats.git"), "README must point to this fork installation source");
+assert.ok(readme.includes("https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git"), "README must point to this fork installation source");
 
 console.log(`release metadata ok: ${pkg.name}@${pkg.version}`);
