@@ -181,6 +181,10 @@ export interface UsageEvent {
     turn?: number
     step?: number
     chunk?: { type: string; usage: Buckets }
+    stream?: readonly {
+      type: string
+      chunk?: { type: string; usage?: Buckets }
+    }[]
     usage?: Buckets
     compactionId?: string
     message?: { source?: { model?: string; provider?: string } }

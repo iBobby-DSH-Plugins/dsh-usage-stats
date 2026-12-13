@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 const require=createRequire(import.meta.url);
 const React=require('react'), jsx=require('react/jsx-runtime'), Renderer=require('react-test-renderer');
 const {act}=Renderer;
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let entry;
 const values=new Map(), writes=[];
 const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{values.set(k,String(v));writes.push([k,String(v)]);},removeItem:k=>values.delete(k)};

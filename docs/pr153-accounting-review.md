@@ -22,10 +22,11 @@ and the [handle contract](https://github.com/deepseek-ai/deepseek-harness/blob/f
 - Project aggregate tokens, billing and per-session/export rows together. Source
   ledgers are retained so removal/reappearance of an original can change ownership
   without deleting or duplicating the only surviving usage.
+- Durable assistant attempts use the last usage chunk in the stream. An explicit final message usage takes precedence. A matching `llm/retry-started` ends the current replacement window so subsequent attempts add to the total.
 - Compaction IDs have a separate replacement ledger; interleaved assistant
   chunk/final samples and corrected compaction summaries do not double count.
 - Empty/failed full reads keep cached folds and the old revision for retry.
-  Schema 11 refolds readable older sources and preserves unavailable aggregates. Exact handle/Session metadata takes precedence; only when it is unavailable does the last inherited seed marker supply the cut.
+  Schema 12 refolds readable older sources and preserves unavailable aggregates. Exact handle/Session metadata takes precedence; only when it is unavailable does the last inherited seed marker supply the cut.
 
 ## Historical validation (2026-10-29) and continuing limits
 

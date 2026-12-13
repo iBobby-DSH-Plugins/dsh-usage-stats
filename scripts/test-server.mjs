@@ -64,7 +64,7 @@ function makeContext({ sessions, persistence, routes, settings, diagnostics, lis
 	return {
 		logger: { warn: (message) => warnings?.push(String(message)) },
 		credentials: { resolve: async () => void 0 },
-		webServer: { register: (entry) => { routes?.set(entry.path, entry.handler); return () => {}; } },
+		webServer: { register: (entry) => { routes?.set(entry.path, (req, res) => entry.handler(req, res, { principal: { kind: "owner" } })); return () => {}; } },
 		effect: (register) => register(),
 		on: (name, listener) => {
 			listeners?.set(name, listener);
@@ -103,6 +103,30 @@ function currentPersistenceApi(logs, revisions, counters = { opened: 0, closed: 
 			}
 		}
 	};
+}
+
+async function testOwnerAccess(root) {
+	const plugin = await freshModule("owner-access", join(root, "owner-access"));
+	const ctx = makeContext();
+	const routes = [];
+	ctx.webServer.register = entry => { routes.push(entry); return () => {}; };
+	await plugin.apply(ctx, {}, { disableBackgroundRefresh: true });
+	assert.equal(routes.length, 10);
+	for (const { path, auth, handler } of routes) {
+		assert.equal(auth, "required", path);
+		for (const peer of [undefined, { principal: { kind: "shared" } }]) {
+			const methods = path === plugin.PROVIDER_OPTIONS_PATH ? ["GET", "POST"] : ["GET"];
+			for (const method of methods) {
+				const response = makeResponse();
+				const req = { method, url: path, headers: { host: "localhost:3080", "content-type": "application/json",
+					"x-dsh-usage-stats-action": "save-provider-options" }, socket: { remoteAddress: "127.0.0.1" },
+					[Symbol.asyncIterator]() { assert.fail("must reject before reading a configuration write"); } };
+				await handler(req, response, peer);
+				assert.equal(response.status, 403, path);
+				assert.deepEqual(JSON.parse(response.body), { ok: false, error: "forbidden" });
+			}
+		}
+	}
 }
 
 async function testRouteFence(root) {
@@ -2183,8 +2207,47 @@ async function testUnreadableMigrationRetriesAfterRestart(root) {
 	assert.equal((await plugin.collectUsage(ctx)).total.tokens, 34, "restart recovery must rebuild all samples, not replace history with the tail");
 }
 
+async function testDurableRetries(root) {
+	const time = Date.UTC(2026, 7, 13, 23, 59, 59);
+	const sample = (inputTokens, outputTokens) => ({
+		type: "chunk", time, chunk: { type: "usage", usage: { inputTokens, outputTokens } }
+	});
+	const attempt = (seq, ...stream) => ({ seq, time, type: "assistant/attempt", data: { turn: 1, step: 1, stream } });
+	const first = attempt(0, sample(4, 1), sample(10, 2), { type: "text-chunks", texts: ["ignored"] });
+	const retry = { seq: 1, time, type: "llm/retry-started", data: { turn: 1, step: 1, retry: 1 } };
+	const second = attempt(2, sample(19, 3));
+	const final = { seq: 3, time: time + 1000, type: "assistant/message",
+		data: { turn: 1, step: 1, usage: { inputTokens: 20, outputTokens: 4 }, stream: [sample(18, 3)] } };
+	const state = createUsageState();
+	applyUsageDelta(state, [first, retry]);
+	applyUsageDelta(state, [second, { ...retry, data: { ...retry.data, step: 2 } }, final]);
+	assert.equal(state.usageSamples.size, 2);
+	assert.equal(state.days.get("2026-08-13").totals.inputTokens, 10);
+	assert.equal(state.days.get("2026-08-14").totals.inputTokens, 20);
+	const fallback = createUsageState();
+	applyUsageDelta(fallback, [{ ...first, type: "assistant/message" }]);
+	assert.equal(fallback.days.get("2026-08-13").totals.outputTokens, 2);
+
+	const home = join(root, "attempt-migration");
+	const session = { id: "retry", inheritedEventCount: 0, events: [first, retry, second, final] };
+	const ctx = makeContext({ sessions: { list: () => [session] }, persistence: { list: async () => [] } });
+	let plugin = await freshModule("attempt-seed", home);
+	assert.equal((await plugin.collectUsage(ctx)).total.tokens, 36);
+	const path = join(home, "storages", "usage-stats-cache.json");
+	const old = JSON.parse(await readFile(path, "utf8"));
+	old.version = 11;
+	await writeFile(path, JSON.stringify(old));
+	session.events = [];
+	plugin = await freshModule("attempt-migrated", home);
+	assert.equal((await plugin.collectUsage(ctx)).total.tokens, 36);
+	session.events = [attempt(0, sample(12, 2)), retry, second, final];
+	assert.equal((await plugin.collectUsage(ctx)).total.tokens, 38, "a restored log of the same length must refold from zero");
+}
+
 const root = await mkdtemp(join(tmpdir(), "dsh-usage-stats-"));
 try {
+	await testDurableRetries(root);
+	await testOwnerAccess(root);
 	await testRouteFence(root);
 	await testDeepSeekDesktopAccountRoute(root);
 	await testDeepSeekDesktopAccountServiceLifecycle(root);

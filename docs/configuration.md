@@ -17,14 +17,14 @@ The promotional provider integration, auto-install preset, and the associated wa
 
 ## 支持的账户类型 / Providers
 
-插件自动发现官方 DeepSeek API Key 路由、DSH 0.2 的 `deepseek-account` 路由，以及 `llm-pi-ai` 中的 provider profile。只有存在公开账户接口、Host-owned account service 或显式 monitor 的供应商才会查询账户；Token 用量统计不需要额外凭据。
+插件自动发现官方 DeepSeek API Key 路由、DSH 的 `deepseek-account` 路由，以及 `llm-pi-ai` 中的 provider profile。只有存在公开账户接口、Host-owned account service 或显式 monitor 的供应商才会查询账户；Token 用量统计不需要额外凭据。
 
-> **DSH 0.2 Desktop**：`0.3.5` 已支持 Host-owned `deepseek-account` 登录余额；该路径依赖 DSH `0.2.0-rc.2+` 的 account service，不读取原始 token、Cookie 或 PKCE。旧版 Harness 与 API Key DeepSeek 仍继续使用 `/user/balance` 路径。
+> 登录账户通过宿主的 `deepseekAccount` 服务读取余额。插件不读取原始 token、Cookie 或 PKCE。DeepSeek API Key 路由使用 `/user/balance`。
 
 | Provider / adapter | 模式 | 默认凭据 | 上游接口 |
 | --- | --- | --- | --- |
 | DeepSeek API Key | 余额 | provider `apiKeyEnv` | `/user/balance` |
-| DeepSeek Account（DSH 0.2 Desktop） | 余额 | DSH Host-owned account grant；插件不读取 token/cookie | `deepseekAccount.getState()` + `getBalance()` |
+| DeepSeek Account（DSH Desktop） | 余额 | DSH Host-owned account grant；插件不读取 token/cookie | `deepseekAccount.getState()` + `getBalance()` |
 | OpenRouter | 余额 | `OPENROUTER_MANAGEMENT_KEY` | `/api/v1/credits` |
 | Moonshot / Kimi API | 余额 | provider `apiKeyEnv` | `/v1/users/me/balance` |
 | OpenCode Go | 订阅 | `OPENCODE_API_KEY`，兼容旧 `OPENCODE_GO_API_KEY` | `/inference/go/v1/usage`（兼容旧 `/zen/go/v1/usage`） |
@@ -113,11 +113,11 @@ MiniMax 区域优先级为 `monitors.<id>.region` > `MINIMAX_API_REGION` > route
 
 预算使用本机日历日/月边界：低于 80% 为正常，达到 80% 为 warning，达到 100% 为 critical。`daily` / `monthly` 必须是正数或 `null`；当前版本不做 FX 换算，因此预算货币与可靠价格货币不兼容时状态保持 unknown。
 
-面板的当前 provider 会保存在浏览器的命名空间 localStorage 中；刷新页面或重启 DSH 后恢复。若该 provider 已被删除，插件会清除旧值；DSH 0.2 Desktop 已登录时优先选择 `deepseek-account`，否则回退到已配置的 `deepseek-official` / 其他 provider。默认使用已有的有效手动选择；仅在显式开启“跟随当前会话”时允许自动切换。该选择不会写入 DSH 设置、服务端缓存或新 API。
+面板的当前 provider 会保存在浏览器的命名空间 localStorage 中；刷新页面或重启 DSH 后恢复。若该 provider 已被删除，插件会清除旧值；DSH Desktop 已登录时优先选择 `deepseek-account`，否则回退到已配置的 `deepseek-official` / 其他 provider。默认使用已有的有效手动选择；仅在显式开启“跟随当前会话”时允许自动切换。该选择不会写入 DSH 设置、服务端缓存或新 API。
 
-### DSH Desktop DeepSeek Account（DSH 0.2）
+### DSH Desktop DeepSeek Account
 
-DSH 0.2 将浏览器登录的 DeepSeek Account 与 `deepseek-official` API Key 路由分开。插件通过 Host 的可选 `deepseekAccount` service 读取**客户端安全的登录状态和余额结果**，不会读取或复制账号 token、Cookie、PKCE 数据，也不会把它们发送到浏览器。
+DSH 将浏览器登录的 DeepSeek Account 与 `deepseek-official` API Key 路由分开。插件通过 Host 的可选 `deepseekAccount` service 读取**客户端安全的登录状态和余额结果**，不会读取或复制账号 token、Cookie、PKCE 数据，也不会把它们发送到浏览器。
 
 - `deepseek-official`：继续使用 `DEEPSEEK_API_KEY` / `/user/balance`，兼容旧 Harness；
 - `deepseek-account`：使用 Desktop/Settings 已保存的账号 grant，通过官方 Host service 查询；
@@ -242,9 +242,9 @@ Provider 识别：id 为 `commandcode`、`commandcode-goat-autosync` 等 `comman
 
 Z.ai 全球区使用 `api.z.ai`，中国区使用 `open.bigmodel.cn`。MiniMax 优先使用官方 `www.minimax.io` / `www.minimaxi.com` Token Plan 地址，并解析 5 小时与周窗口的剩余比例和重置时间。
 
-DSH 0.2 的 provider registry 可能只提供 `zai-coding-cn` 的 route id，而不再附带 `apiKeyEnv` 或 `baseURL`。当没有显式凭据引用且查询中国区时，插件优先读取 DSH 使用的 `ZAI_CODING_CN_API_KEY`，缺失时兼容旧的 `ZAI_API_KEY`；两者同时存在时使用前者。显式 `monitors.<provider>.credentialRef` 优先于 provider 的 `apiKeyEnv`，指定引用缺失时不会改用其他 Key，上游拒绝凭据时也不会轮换 Key 重试。自定义 provider 不会借用这些默认凭据。
+DSH 的 provider registry 可能只提供 `zai-coding-cn` 的 route id，而不再附带 `apiKeyEnv` 或 `baseURL`。当没有显式凭据引用且查询中国区时，插件优先读取 DSH 使用的 `ZAI_CODING_CN_API_KEY`，缺失时兼容旧的 `ZAI_API_KEY`；两者同时存在时使用前者。显式 `monitors.<provider>.credentialRef` 优先于 provider 的 `apiKeyEnv`，指定引用缺失时不会改用其他 Key，上游拒绝凭据时也不会轮换 Key 重试。自定义 provider 不会借用这些默认凭据。
 
-DSH 0.2 把模型页的路由档案保存在活动插件配置（cordis patch 层）里，settings 服务只暴露各 entry 的生效表单值。插件通过 settings forms 的 `describe()` 读取 `llm-pi-ai` 条目的生效 `providers` 档案，恢复每条路由自配的 `baseURL` 与 `apiKeyEnv`；路由在模型页存储的 API Key（scoped record `llm-pi-ai/<route>`）同样作为该路由自己的 Key 参与回退，优先于环境变量名。
+DSH 把模型页的路由档案保存在活动插件配置（cordis patch 层）里，settings 服务只暴露各 entry 的生效表单值。插件通过 settings forms 的 `describe()` 读取 `llm-pi-ai` 条目的生效 `providers` 档案，恢复每条路由自配的 `baseURL` 与 `apiKeyEnv`；路由在模型页存储的 API Key（scoped record `llm-pi-ai/<route>`）同样作为该路由自己的 Key 参与回退，优先于环境变量名。
 
 ### 覆盖配对规则
 

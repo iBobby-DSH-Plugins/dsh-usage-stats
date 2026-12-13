@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type {
   HostContext,
   LiveSession,
@@ -159,10 +160,10 @@ const SESSIONS_EXPORT_PATH = '/api/usage-stats/export/sessions.csv'
 const JSON_EXPORT_PATH = '/api/usage-stats/export.json'
 const UPSTREAM_TIMEOUT_MS = 15000
 /**
- * On-disk derived cache. Version 11 refolds nested-fork ownership with the exact
- * Session cut, keeping the previous ledger until its source can be read.
+ * Version 12 refolds durable attempts and retry boundaries, keeping the
+ * previous ledger until its source can be read.
  */
-const CACHE_VERSION = 11
+const CACHE_VERSION = 12
 /**
  * Stored logs read in parallel during a full scan. Each first open decodes and
  * verifies the whole artifact, so a small batch overlaps that work without
@@ -326,7 +327,7 @@ function isStoredLogRefusal(error: unknown) {
 }
 
 // Runtime-only cache bookkeeping. Nothing in this WeakMap is serialized to
-// disk: the on-disk schema remains CACHE_VERSION=11. Keeping the aggregate and
+// disk: the on-disk schema is tracked by CACHE_VERSION. Keeping the aggregate and
 // dirty flags out of the persisted shape also means old cache files remain
 // valid while hot UI reads can skip redundant work.
 const cacheRuntime = new WeakMap<Cache, Runtime>()
@@ -1262,6 +1263,10 @@ export async function collectUsage(
         // cannot prove which historical usage this Session copied.
         const inheritedCount = inheritedCutOf(session)
         const count = liveAdapter.count()
+        // A partially restored live Session cannot settle a pending migration.
+        // Preserve both the cached totals and the requirement to replay from zero.
+        if (count === 0 && state.kind === undefined && state.days.size > 0)
+          continue
         // Every reset below needs events to fold afterwards; a snapshot that is
         // empty or still being restored must leave the folded history alone.
         if (state.kind !== 'live' && count > 0) {
@@ -2496,99 +2501,59 @@ async function apply(
   // A settled session keeps only its stored log; recording the disposal lets
   // the next collection read that log instead of waiting for a full scan.
   ctx.on('session/disposed', (session) => trackSettledSession(session))
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: USAGE_PATH,
-        handler: (req, res) => handleUsage(ctx, config, req, res),
-      }),
-    'usage-stats: usage route',
+  // Authentication also admits shared peers. These endpoints expose the
+  // owner's accounts, configuration and usage across the entire profile.
+  function ownerRoute(
+    path: string,
+    label: string,
+    handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+  ) {
+    ctx.effect(
+      () =>
+        ctx.webServer.register({
+          kind: 'exact',
+          auth: 'required',
+          path,
+          handler(req, res, peer) {
+            if (peer?.principal?.kind !== 'owner') {
+              json(res, 403, { ok: false, error: 'forbidden' })
+              return
+            }
+            return handle(req, res)
+          },
+        }),
+      `usage-stats: ${label} route`,
+    )
+  }
+  ownerRoute(USAGE_PATH, 'usage', (req, res) =>
+    handleUsage(ctx, config, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: PROVIDERS_PATH,
-        handler: (req, res) => handleProviders(ctx, config, accounts, req, res),
-      }),
-    'usage-stats: providers route',
+  ownerRoute(PROVIDERS_PATH, 'providers', (req, res) =>
+    handleProviders(ctx, config, accounts, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: ACCOUNT_PATH,
-        handler: (req, res) =>
-          handleAccount(ctx, accounts, optionState, req, res),
-      }),
-    'usage-stats: account route',
+  ownerRoute(ACCOUNT_PATH, 'account', (req, res) =>
+    handleAccount(ctx, accounts, optionState, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: PROVIDER_OPTIONS_PATH,
-        handler: (req, res) =>
-          handleProviderOptions(ctx, accounts, config, optionState, req, res),
-      }),
-    'usage-stats: provider options route',
+  ownerRoute(PROVIDER_OPTIONS_PATH, 'provider options', (req, res) =>
+    handleProviderOptions(ctx, accounts, config, optionState, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: BALANCE_PATH,
-        handler: (req, res) => handleBalance(ctx, accounts, req, res),
-      }),
-    'usage-stats: balance route',
+  ownerRoute(BALANCE_PATH, 'balance', (req, res) =>
+    handleBalance(ctx, accounts, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: SUBSCRIPTIONS_PATH,
-        handler: (req, res) => handleSubscriptions(ctx, accounts, req, res),
-      }),
-    'usage-stats: subscriptions route',
+  ownerRoute(SUBSCRIPTIONS_PATH, 'subscriptions', (req, res) =>
+    handleSubscriptions(ctx, accounts, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: SESSION_CONTEXT_PATH,
-        handler: (req, res) =>
-          handleSessionContext(ctx, config, accounts, req, res),
-      }),
-    'usage-stats: session context route',
+  ownerRoute(SESSION_CONTEXT_PATH, 'session context', (req, res) =>
+    handleSessionContext(ctx, config, accounts, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: DAILY_EXPORT_PATH,
-        handler: (req, res) => handleDailyExport(ctx, config, req, res),
-      }),
-    'usage-stats: daily CSV export route',
+  ownerRoute(DAILY_EXPORT_PATH, 'daily CSV export', (req, res) =>
+    handleDailyExport(ctx, config, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: SESSIONS_EXPORT_PATH,
-        handler: (req, res) => handleSessionsExport(ctx, config, req, res),
-      }),
-    'usage-stats: sessions CSV export route',
+  ownerRoute(SESSIONS_EXPORT_PATH, 'sessions CSV export', (req, res) =>
+    handleSessionsExport(ctx, config, req, res),
   )
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: JSON_EXPORT_PATH,
-        handler: (req, res) =>
-          handleJsonExport(ctx, config, accounts, req, res),
-      }),
-    'usage-stats: JSON export route',
+  ownerRoute(JSON_EXPORT_PATH, 'JSON export', (req, res) =>
+    handleJsonExport(ctx, config, accounts, req, res),
   )
   if (deps.disableBackgroundRefresh !== true)
     ctx.effect(

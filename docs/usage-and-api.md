@@ -28,6 +28,7 @@ CSV 使用 UTF-8、RFC 4180 引号与 spreadsheet formula 防护；Unicode 标�
 - 自定义 monitor 默认要求 HTTPS、同源相对路径、手动 redirect 和 JSON 响应，body 上限为 1 MiB。
 - 发凭据前会筛选域名的 IPv4/IPv6 解析结果并固定一个允许的连接地址，优先使用公网地址；HTTPS 域名解析到 `198.18.0.0/15` 时可作为 Clash/Mihomo 等代理的 synthetic fake-IP 使用。字面量 `198.18/15`、其他私网/特殊地址仍默认拒绝，防止 DNS rebinding 绕过私网限制。
 - `usageBaseURL` 禁止内嵌 username/password；`Authorization`、`X-API-Key`、`API-Key` 等 header 必须由 credential ref 注入。
+- 所有接口要求宿主认证且身份为 owner。共享访问者不能读取用量、导出数据、查看账户或修改配置。
 - 数据读取与导出接口仅接受 GET；Provider 监控配置接口的 GET 仅读取非敏感设置，POST 写入设置并要求非简单自定义 action header。保存时序见[监控配置](configuration.md#provider-monitoring-in-the-model-picker-fork)。所有路由同时校验 peer socket 与 Host，支持 IPv4、IPv4-mapped IPv6 和 `[::1]:port`。
 - 用量缓存 `~/.dsh/storages/usage-stats-cache.json` 只保存聚合 Token、会话 id、不透明 revision 与折叠游标，不保存提示词、回复或文件路径。
 
@@ -35,7 +36,7 @@ CSV 使用 UTF-8、RFC 4180 引号与 spreadsheet formula 防护；Unicode 标�
 
 ## 正确性与数据口径 / Correctness
 
-Token 统计值来自 `assistant/chunk`、`assistant/message` 或 `compaction/summary` 中 provider-reported `usage`，不是本地估算。相同 turn/step 的后续样本会替换旧样本，并按 `provider/model` 归集。
+Token 按供应商报告的用量统计。`assistant/message` 优先取显式 `usage`，缺失时与 `assistant/attempt` 一样取流中最后一条用量。保留旧日志的 `assistant/chunk` 支持。同一轮同一步内的更新覆盖本次尝试的旧值，匹配的 `llm/retry-started` 之后另计，按 `provider/model` 归集。`compaction/summary` 按压缩 ID 独立计量。
 
 费用是明确标注的估算派生值：每个 usage 样本使用自己的事件时间、原始 provider/model 与四类 token bucket 匹配 `lib/pricing.js`；替换样本会先减去旧费用，再加入新费用。绝不会用“当前价格 × 历史累计 Token”。每个 session 的派生费用继续进入 `usage.sessions`、session CSV、JSON export 与整体 billing aggregation；会话费用明细在用量面板中展示。DSH 输入栏仅在当前供应商有可显示的余额或额度时显示额度徽标。
 
@@ -73,6 +74,6 @@ Token 统计值来自 `assistant/chunk`、`assistant/message` 或 `compaction/su
 
 ## Current compatibility
 
-The current derived usage cache is schema **11**. A schema upgrade refolds readable logs while retaining unavailable aggregates until their source can be read. Exact live/read-handle `inheritedEventCount` takes precedence; the last inherited seed marker is a fallback only when that metadata is unavailable. See [accounting boundaries](pr153-accounting-review.md).
+The current derived usage cache is schema **12**. A schema upgrade refolds readable logs while retaining unavailable aggregates until their source can be read. Exact live/read-handle `inheritedEventCount` takes precedence; the last inherited seed marker is a fallback only when that metadata is unavailable. See [accounting boundaries](pr153-accounting-review.md).
 
 `display.currentSessionPill` remains accepted and controls the legacy `session-context` API response. It does not control the fork's model-picker quota component in `conversation.input.right`.

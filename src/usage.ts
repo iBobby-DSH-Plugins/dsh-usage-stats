@@ -15,10 +15,9 @@ import type {
  * and validated against real logs outside the running harness.
  *
  * Aggregation semantics mirror `dsh-token-meter`'s `tokenUsage` projection:
- * a usage sample rides an `assistant/chunk` (`data.chunk.type === "usage"`)
- * or an `assistant/message` (`data.usage`); a repeated sample for the same
- * (turn, step) REPLACES the earlier value instead of double counting it, and
- * the replacement is re-attributed to the day of the later event.
+ * each attempt contributes its last reported usage. A final message may
+ * replace that sample, including its day and model. A matching retry closes
+ * the replacement slot so the next attempt adds to the billed total.
  *
  * Each sample is additionally attributed to the model that produced it:
  * `assistant/message` carries `data.message.source.model`; usage chunks fall
@@ -199,11 +198,15 @@ function sampleOf(event: UsageEvent) {
       usage: event.data.chunk.usage,
     }
   }
-  if (event.type === 'assistant/message' && event.data?.usage !== void 0) {
-    return {
-      key: `${event.data.turn}:${event.data.step}`,
-      usage: event.data.usage,
-    }
+  if (event.type === 'assistant/message' || event.type === 'assistant/attempt') {
+    const data = event.data
+    if (!data) return
+    const explicit = event.type === 'assistant/message' ? data.usage : undefined
+    const usage = explicit ?? data.stream?.findLast(
+      record => record.type === 'chunk' && record.chunk?.type === 'usage',
+    )?.chunk?.usage
+    if (usage !== undefined)
+      return { key: `${data.turn}:${data.step}`, usage }
   }
   if (event.type === 'compaction/summary' && event.data?.usage !== void 0) {
     return {
@@ -466,6 +469,10 @@ export function applyUsageDelta(
   const estimateCost =
     typeof options.estimateCost === 'function' ? options.estimateCost : null
   for (const event of events) {
+    if (event.type === 'llm/retry-started') {
+      if (last?.key === `${event.data?.turn}:${event.data?.step}`) last = null
+      continue
+    }
     if (event.type === 'request/header' || event.type === 'assistant/message') {
       const route = routeModelOf(event)
       if (route !== void 0) {

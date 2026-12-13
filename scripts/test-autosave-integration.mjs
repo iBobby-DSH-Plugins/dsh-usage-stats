@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path'
 const require = createRequire(import.meta.url)
 const React = require('react')
 const { create, act } = require('react-test-renderer')
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 if (!process.argv[2]) throw new Error('Pass the prepared ChatGPT candidate directory')
 const target = resolve(process.argv[2])
 const { build } = require('esbuild')

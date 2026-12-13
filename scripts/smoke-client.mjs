@@ -18,6 +18,7 @@ const react = require("react");
 const jsxRuntime = require("react/jsx-runtime");
 const { renderToStaticMarkup } = require("react-dom/server");
 const TestRenderer = require("react-test-renderer");
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act } = TestRenderer;
 
 // Fake primitives: every named export is a no-op component (returns its props as children is not needed).
