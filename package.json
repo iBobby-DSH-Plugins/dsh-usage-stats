@@ -1,7 +1,7 @@
 {
   "name": "@ychris12138/dsh-usage-stats",
   "description": "Token usage, provider accounts, session cost estimates, budgets, and exports for the dsh web GUI",
-  "version": "0.3.7",
+  "version": "0.4.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git"
@@ -39,6 +39,7 @@
     "docs/THIRD_PARTY_NOTICES.md",
     "SECURITY.md",
     "docs/release-notes-v0.3.7.md",
+    "docs/release-notes-v0.4.0.md",
     "docs/release-plan-v0.3.7.md",
     "docs/pr153-accounting-review.md",
     "docs/provider-model-usage.md",
@@ -49,7 +50,9 @@
     "docs/configuration.md",
     "docs/usage-and-api.md",
     "docs/development.md",
-    "src"
+    "src",
+    "locale/*.json",
+    "icon.svg"
   ],
   "type": "module",
   "main": "lib/index.js",
@@ -62,7 +65,9 @@
     },
     "./pricing": "./lib/pricing.js",
     "./usage": "./lib/usage.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "dsh": {
     "bundle": {

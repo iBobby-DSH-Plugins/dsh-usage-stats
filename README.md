@@ -1,6 +1,6 @@
 # dsh-usage-stats
 
-<!-- stable-version: 0.3.7 -->
+<!-- stable-version: 0.4.0 -->
 
 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 提供 Token 用量、供应商余额与套餐额度统计，包含日历、费用估算、导出，以及模型选择器旁的额度展示。
 
