@@ -1,0 +1,31 @@
+# Usage & Quotas
+
+[简体中文](README.md) · English
+
+Review token usage, estimated costs and remaining quotas by date and provider.
+
+DSH 0.3.0-rc.4 verified by source review, automated checks and isolated Web loading. Desktop testing on this version is pending.
+
+## Install and use
+
+In DSH Desktop, open Plugins → Add plugin → Git repository and paste this URL. Quit and reopen DSH after installation.
+
+```text
+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git
+```
+
+Open Usage / Balance in the sidebar. Select a provider and month, then choose a date to inspect or export records.
+
+![Token counts and calendar for a demo session](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-usage-stats/main/docs/images/daily-tokens.webp)
+
+## How do I see quotas?
+
+Configure monitoring on the provider card in Settings → Models. Supported accounts show quota beside the model selector. Avoid installing the upstream package alongside this fork.
+
+Token counts come from DSH usage events. Quotas depend on provider APIs or host services. Missing data stays unknown. **Check your provider bill for actual charges.**
+
+[Providers](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/configuration.md) · [Usage and export](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/usage-and-api.md)
+
+## Sources and licensing
+
+Original code and documentation by iBobby use [MITNC-1.0](LICENSE). [Upstream material from Ychris12138/dsh-usage-stats](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/THIRD_PARTY_NOTICES.md) remains under MIT, exempt from MITNC restrictions.
