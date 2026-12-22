@@ -1,13 +1,13 @@
 {
   "name": "@ychris12138/dsh-usage-stats",
   "description": "Token usage, provider accounts, session cost estimates, budgets, and exports for the dsh web GUI",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git"
   },
   "engines": {
-    "dsh": "0.3.0-rc.1 || 0.3.0-rc.2"
+    "dsh": "0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.4"
   },
   "homepage": "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats#readme",
   "bugs": "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues",
@@ -40,6 +40,7 @@
     "SECURITY.md",
     "docs/release-notes-v0.3.7.md",
     "docs/release-notes-v0.4.0.md",
+    "docs/release-notes-v0.4.1.md",
     "docs/release-plan-v0.3.7.md",
     "docs/pr153-accounting-review.md",
     "docs/provider-model-usage.md",
@@ -119,11 +120,11 @@
     "tsdown": "0.22.14",
     "@types/node": "22.20.5",
     "@types/react": "19.3.2",
-    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/cordis": "4.2.1",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.25.12",
     "yaml": "2.8.1",
-    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.2"
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.4"
   },
   "license": "SEE LICENSE IN LICENSE",
   "publishConfig": {
