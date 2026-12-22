@@ -37,4 +37,8 @@ https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git
 - [Host 额度协议](docs/quota-service-contract.md) · [OpenCode 用量来源](docs/opencode-usage-sources.md)
 - [开发与分发](docs/development.md) · [开发规范](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/AGENTS.md) · [安全策略](SECURITY.md)
 
-Fork 问题请提交到 [iBobby-DSH-Plugins/dsh-usage-stats](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues)。[MIT](LICENSE)。
+Fork 问题请提交到 [iBobby-DSH-Plugins/dsh-usage-stats](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues)。
+
+## 许可证
+
+iBobby 的原创代码、修改、提示词和文档采用 [MITNC-1.0](LICENSE)。[上游 Ychris12138/dsh-usage-stats](docs/THIRD_PARTY_NOTICES.md) 的代码保留 MIT 许可，不受 MITNC 附加限制。

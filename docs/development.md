@@ -41,7 +41,7 @@ Forked from [Ychris12138/dsh-usage-stats](https://github.com/Ychris12138/dsh-usa
 
 本项目重新实现统一 account protocol、adapter 与单供应商 UI，不复制参考项目界面。
 
-[MIT](../LICENSE).
+[MITNC-1.0 for iBobby’s original work](../LICENSE) and [MIT for upstream code](THIRD_PARTY_NOTICES.md).
 
 ## Source, build and distribution
 

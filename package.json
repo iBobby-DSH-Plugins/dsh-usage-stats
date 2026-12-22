@@ -36,6 +36,7 @@
     "scripts/install.mjs",
     "README.md",
     "LICENSE",
+    "docs/THIRD_PARTY_NOTICES.md",
     "SECURITY.md",
     "docs/release-notes-v0.3.7.md",
     "docs/release-plan-v0.3.7.md",
@@ -119,7 +120,7 @@
     "yaml": "2.8.1",
     "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.2"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "publishConfig": {
     "access": "public"
   },
