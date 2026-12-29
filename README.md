@@ -1,6 +1,6 @@
 # 用量与额度统计
 
-<!-- stable-version: 0.4.2 -->
+<!-- stable-version: 0.5.0 -->
 
 简体中文 · [English](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/README.en.md)
 

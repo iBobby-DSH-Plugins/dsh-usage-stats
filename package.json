@@ -1,7 +1,7 @@
 {
   "name": "@ychris12138/dsh-usage-stats",
   "description": "Token usage, provider accounts, session cost estimates, budgets, and exports for the dsh web GUI",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git"
@@ -42,6 +42,7 @@
     "docs/release-notes-v0.4.0.md",
     "docs/release-notes-v0.4.1.md",
     "docs/release-notes-v0.4.2.md",
+    "docs/release-notes-v0.5.0.md",
     "docs/release-plan-v0.3.7.md",
     "docs/pr153-accounting-review.md",
     "docs/provider-model-usage.md",
