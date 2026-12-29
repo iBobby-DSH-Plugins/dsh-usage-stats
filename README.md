@@ -26,6 +26,8 @@ https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git
 
 Token 来自 DSH 用量事件。额度查询依赖供应商接口或宿主服务，缺失值不按零计算。**费用为估算值，请以供应商账单为准。**
 
+多个账号共用同一周期时，圆环默认显示该周期的最低剩余额度。手动指定窗口时优先显示数字对应的窗口。
+
 [供应商配置](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/configuration.md) · [统计与导出](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/usage-and-api.md)
 
 ## 来源与许可

@@ -106,12 +106,14 @@
     "test:providers-hub": "node scripts/test-providers-hub-integration.mjs",
     "test:ark-coding-plan": "node scripts/test-ark-coding-plan.mjs",
     "test:follow-session": "node scripts/test-follow-session.mjs",
+    "check:providers": "node scripts/check.mjs providers",
+    "test:provider-quota": "node scripts/test-provider-quota-integration.mjs",
     "test:quota": "node --test scripts/test-quota.mjs",
     "test:quota-integration": "node scripts/test-quota-integration.mjs",
     "typecheck": "tsc -p tsconfig.host.json && tsc -p tsconfig.client.json",
     "build:runtime": "node scripts/build-runtime.mjs",
     "check:dist": "node scripts/check.mjs dist",
-    "test:behavior": "pnpm run test:bundle && pnpm run test:client && pnpm run test:overlay && pnpm run test:server && pnpm run test:export && pnpm run test:provider-identity && pnpm run test:provider-options && pnpm run test:pricing && pnpm run test:billing && pnpm run test:balance && pnpm run test:subscriptions && pnpm run test:accounts && pnpm run test:codearts-credits && pnpm run test:install && pnpm run test:ark-coding-plan && pnpm run test:follow-session && pnpm run test:quota"
+    "test:behavior": "pnpm run test:bundle && pnpm run test:client && pnpm run test:overlay && pnpm run test:server && pnpm run test:export && pnpm run test:provider-identity && pnpm run test:provider-options && pnpm run test:pricing && pnpm run test:billing && pnpm run test:balance && pnpm run test:subscriptions && pnpm run test:accounts && pnpm run test:codearts-credits && pnpm run test:install && pnpm run test:ark-coding-plan && pnpm run test:follow-session && pnpm run test:quota && pnpm run test:provider-quota"
   },
   "devDependencies": {
     "react": "19.3.1",

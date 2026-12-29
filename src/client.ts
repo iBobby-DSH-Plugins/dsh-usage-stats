@@ -652,41 +652,43 @@ function badgeQuotaWindows(
       ) as (UsageWindow & { remainingPercent: number })[])
     : []
 }
-/** Coarse period rank for window kinds that carry no explicit duration. */
-const WINDOW_KIND_PERIOD_RANK: Record<string, number> = {
+/** Fallback durations are for ordering only, never for computing a reset. */
+const WINDOW_KIND_SECONDS: Record<string, number> = {
   session: 1,
-  daily: 2,
-  weekly: 3,
-  monthly: 4,
-  total: 5,
+  daily: 86400,
+  weekly: 7 * 86400,
+  monthly: 30 * 86400,
+  total: Number.POSITIVE_INFINITY,
 }
-/** Sort key for a quota window: an explicit duration wins, then the kind's coarse rank. */
 function quotaWindowPeriod(window: UsageWindow) {
   const seconds = Number(window?.windowSeconds)
   if (Number.isFinite(seconds) && seconds > 0) return seconds
-  const rank = WINDOW_KIND_PERIOD_RANK[window?.kind]
-  return rank === void 0 ? Number.POSITIVE_INFINITY : rank
+  return WINDOW_KIND_SECONDS[window?.kind] ?? Number.POSITIVE_INFINITY
 }
-/**
- * Windows the composer chip may draw as concentric rings: percent-bearing only,
- * innermost (shortest period) first, capped at the three longest so a fourth
- * window never squeezes the geometry below legibility.
- */
-function quotaRingWindows(account: AccountSnapshot | null | undefined) {
-  if (account === null || account === void 0) return []
-  return badgeQuotaWindows(account)
-    .map((window, index) => ({
-      window,
-      index,
-      period: quotaWindowPeriod(window),
-    }))
-    .sort((left, right) =>
-      left.period === right.period
-        ? left.index - right.index
-        : left.period - right.period,
-    )
-    .slice(-3)
-    .map((entry) => entry.window)
+
+/** Inside to outside: one limiting reading per period across accounts.
+ * Always keep the badge's own window, even when the ring cap applies. */
+function quotaRingWindows(account: AccountSnapshot | null | undefined, metric = 'auto') {
+  if (!account) return []
+  const windows = badgeQuotaWindows(account)
+  const badge = badgeAccountValue(account, metric)
+  const selected = badge?.kind === 'percent'
+    ? windows.find(w => w.remainingPercent === badge.value && (!badge.period || w.kind === badge.period))
+    : undefined
+  const periods = new Map<string, (typeof windows)[number]>()
+  for (const [index, window] of windows.entries()) {
+    const period = quotaWindowPeriod(window)
+    const key = window.account && Number.isFinite(period)
+      ? window.kind + ':' + period : 'window:' + index
+    const existing = periods.get(key)
+    if (!existing || window === selected ||
+        (existing !== selected && window.remainingPercent < existing.remainingPercent))
+      periods.set(key, window)
+  }
+  const ordered = [...periods.values()].sort((a, b) => quotaWindowPeriod(a) - quotaWindowPeriod(b))
+  const visible = ordered.slice(-3)
+  if (selected && !visible.includes(selected)) visible[0] = selected
+  return visible
 }
 /**
  * Composer chip leading shape: concentric rings for a subscription with usable
@@ -1406,7 +1408,7 @@ function ModelQuotaReadout({
     .filter(Boolean)
     .join('\n')
   const shape = composerQuotaShape(account, metric)
-  const rings = shape === 'rings' ? quotaRingWindows(account) : []
+  const rings = shape === 'rings' ? quotaRingWindows(account, metric) : []
   return react.createElement(
     QuotaHoverCard,
     {

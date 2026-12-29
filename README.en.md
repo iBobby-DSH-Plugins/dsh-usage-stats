@@ -24,6 +24,8 @@ Open the bottom-left usage panel, select a provider and expand **Balance / quota
 
 Token counts come from DSH usage events. Quotas depend on provider APIs or host services. Missing data stays unknown. **Check your provider bill for actual charges.**
 
+Across accounts, rings show the lowest remaining quota for each period by default. A manually selected window takes priority so its ring matches the number.
+
 [Providers](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/configuration.md) · [Usage and export](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/docs/usage-and-api.md)
 
 ## Sources and licensing

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const mode = process.argv[2] ?? 'all'
-assert.ok(['all', 'test', 'dist'].includes(mode), 'expected all, test or dist')
+assert.ok(['all', 'test', 'dist', 'providers'].includes(mode), 'expected all, test, providers or dist')
 function run(command, args, cwd) { execFileSync(command, args, { cwd, stdio: 'inherit' }) }
 function files(dir) {
  if (!existsSync(dir)) return []
@@ -26,11 +26,14 @@ try {
  } })
  symlinkSync(join(root, 'node_modules'), join(candidate, 'node_modules'), 'dir')
  run(process.execPath, ['scripts/build-runtime.mjs'], candidate)
- if (mode !== 'dist') {
+ if (mode === 'providers') {
+    assert.ok(process.argv[3], 'Pass the trusted plugin workspace')
+    run(process.execPath, ['scripts/test-provider-quota-integration.mjs', resolve(process.argv[3])], candidate)
+ } else if (mode !== 'dist') {
     run('pnpm', ['run','test:behavior'], candidate)
     run(process.execPath, ['scripts/check-release-metadata.mjs'], candidate)
  }
- if (mode !== 'test') {
+ if (mode !== 'test' && mode !== 'providers') {
    const expected = files(join(candidate, 'lib'))
    assert.deepEqual(files(join(root, 'lib')), expected, 'generated file set differs; run pnpm build:runtime')
    for (const file of expected) assert.deepEqual(readFileSync(join(root, 'lib', file)), readFileSync(join(candidate, 'lib', file)), `stale lib/${file}`)

@@ -1241,7 +1241,7 @@ await act(async () => { integrationRenderer.unmount(); });
 globalThis.fetch = originalFetch;
 
 console.log("sidebar panel, persistence, and provider selection policy ok");
-// Composer chip: one ring per usable window, capped at the three longest periods.
+// Composer chip: one ring per usable window, keeping the badge window and the longest other periods.
 const { quotaRingWindows, quotaWindowPeriod, composerQuotaShape, quotaRingLevel, QuotaRings } = exports_;
 const ringAccount = (windows) => ({ id: "ring-demo", mode: "subscription", status: "ok", windows });
 const ringWindows = quotaRingWindows(ringAccount([
@@ -1250,11 +1250,18 @@ const ringWindows = quotaRingWindows(ringAccount([
 	{ kind: "weekly", windowSeconds: 604800, remainingPercent: 50 },
 	{ kind: "monthly", windowSeconds: 2592000, remainingPercent: 60 }
 ]));
-assert.deepEqual(ringWindows.map((window) => window.kind), ["daily", "weekly", "monthly"], "a fourth window must drop the shortest period");
+assert.deepEqual(ringWindows.map((window) => window.kind), ["session", "weekly", "monthly"], "a fourth window must keep the limiting period");
 assert.ok(quotaWindowPeriod({ kind: "weekly" }) < quotaWindowPeriod({ kind: "monthly" }), "kind rank must order periods when no duration is reported");
 assert.equal(quotaWindowPeriod({ kind: "unknown-window" }), Number.POSITIVE_INFINITY);
 assert.deepEqual(quotaRingWindows(ringAccount([{ kind: "monthly", remainingPercent: 50 }, { kind: "weekly", amount: 3 }])).map((window) => window.kind), ["monthly"], "a window without a denominator must not become a ring");
 assert.deepEqual(quotaRingWindows(ringAccount([{ kind: "session", windowSeconds: 18000, remainingPercent: 30 }, { kind: "monthly", windowSeconds: 2592000, remainingPercent: 60 }])).map((window) => window.kind), ["session", "monthly"], "rings must be ordered inner (shortest) to outer (longest)");
+const multipleAccounts = ringAccount([["a",27,65,90],["b",86,79,1]].flatMap(([account,session,weekly,monthly])=>[
+  {account,kind:"session",windowSeconds:18000,remainingPercent:session},
+  {account,kind:"weekly",windowSeconds:604800,remainingPercent:weekly},
+  {account,kind:"monthly",remainingPercent:monthly},
+]));
+assert.deepEqual(quotaRingWindows(multipleAccounts).map(w=>w.remainingPercent),[27,65,1]);
+assert.deepEqual(quotaRingWindows(multipleAccounts,"window:monthly").map(w=>w.remainingPercent),[27,65,90]);
 assert.equal(composerQuotaShape(ringAccount([{ kind: "monthly", remainingPercent: 50 }])), "rings");
 assert.equal(composerQuotaShape(ringAccount([{ kind: "monthly", amount: 12 }])), "glyph", "no denominator keeps the plain glyph");
 assert.equal(composerQuotaShape({ id: "balance-route", mode: "balance", status: "ok", balance: { remaining: 17.84, currency: "CNY" } }), "none", "a balance amount has no period to draw");
