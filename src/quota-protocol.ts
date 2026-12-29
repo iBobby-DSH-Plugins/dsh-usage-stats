@@ -12,6 +12,7 @@ export interface QuotaSnapshot {
     id: string
     label?: string
     plan?: string
+    credits?: { remaining: number } | { unlimited: true }
     status:
       | 'ok'
       | 'not-configured'

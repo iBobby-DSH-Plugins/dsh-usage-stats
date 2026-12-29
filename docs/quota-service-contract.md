@@ -4,6 +4,12 @@ Usage Stats 在其 Host composition 中通过 `ctx.provide('usageQuota', registr
 
 公开类型与实现通过 `@ychris12138/dsh-usage-stats/quota` 导出。生产方可以只使用结构化类型，不依赖 Usage Stats 的运行时代码；因此缺少 Usage Stats 不应影响模型调用。
 
+## 已接入的模型插件
+
+`dsh-codex` 注册 `openai-codex`，`dsh-opencode-go` 注册同名路由，与原生 `opencode-go` 分开。月度窗口使用 `monthly`，不假设每月固定天数。单账号可选提供 `credits: { remaining: number }` 或 `credits: { unlimited: true }`，仅传非负有限数或无限额度标记，不合并多个账户的余额。有效信用余额可单独存在。
+
+在包含三个仓库的工作区内，构建 Usage Stats 后运行 `node scripts/test-provider-quota-integration.mjs` 验证真实 Cordis 注册、换号、脱敏和卸载。
+
 ## 注册
 
 ```ts
@@ -54,7 +60,7 @@ ctx.inject(['usageQuota'], child => {
 
 - 账号 id 必须是不透明的本地键，不能使用真实 account_id、email、token 或登录 subject。
 - `observedAt` 应是窗口实际成功观测时间；供应方返回旧窗口时必须 `stale: true`，保留旧时间。没有旧窗口的失败结果可使用失败观测时间。
-- `usedPercent` 不可缺失、NaN 或越界。缺少可用窗口不是 fresh zero。
+- `usedPercent` 不可缺失、NaN 或越界。没有可用窗口或信用余额时不能报告成功。
 - 主/次窗口互不相加，也不换算 token、金额或次数。消费者计算 `remainingPercent = 100 - usedPercent`。
 - 只有时长确实为 604800 秒才映射为 weekly，secondary 不必然代表一周。
 - 消费者保留每个窗口的账号标签；多账号部分失败须可见，不掩盖失败账号。

@@ -86,13 +86,20 @@ export function projectQuotaSnapshot(input: unknown): QuotaSnapshot {
         !STATUSES.has(account.status) ||
         !Array.isArray(account.windows) ||
         account.windows.length > 20 ||
-        (account.status === 'ok' && account.windows.length === 0)
+        (account.status === 'ok' && account.windows.length === 0 && !account.credits)
       )
         throw new Error('invalid quota account')
       seen.add(account.id)
+      const rawCredits = account.credits
+      const credits = rawCredits && 'unlimited' in rawCredits && rawCredits.unlimited === true
+        ? { unlimited: true as const }
+        : rawCredits && 'remaining' in rawCredits && Number.isFinite(rawCredits.remaining) && rawCredits.remaining >= 0
+          ? { remaining: rawCredits.remaining } : undefined
+      if (rawCredits !== undefined && !credits) throw new Error('invalid quota credits')
       const windows = new Set()
       return {
         id: account.id,
+        ...(credits ? { credits } : {}),
         status: account.status,
         ...(text(account.label) ? { label: account.label } : {}),
         ...(text(account.plan) ? { plan: account.plan } : {}),
@@ -262,12 +269,10 @@ export function quotaAccountSnapshot(
   )
   const windows = accounts.flatMap((account) =>
     account.windows.map((window) => ({
-      kind:
-        window.windowSeconds === 604800
-          ? 'weekly'
-          : window.id === 'primary'
-            ? 'session'
-            : 'quota',
+      kind: window.windowSeconds === 604800 ? 'weekly'
+        : window.id === 'monthly' ? 'monthly'
+          : window.windowSeconds === 86400 ? 'daily'
+            : window.id === 'primary' ? 'session' : 'quota',
       label: [account.label, window.label ?? window.id]
         .filter(Boolean)
         .join(' / '),
@@ -282,10 +287,12 @@ export function quotaAccountSnapshot(
         : { windowSeconds: window.windowSeconds }),
     })),
   )
+  // Never add up different accounts' credit balances.
+  const credits = accounts.length === 1 ? healthy[0]?.credits : undefined
   const status =
     accounts.length === 0
       ? 'not-configured'
-      : healthy.length === accounts.length && windows.length > 0
+      : healthy.length === accounts.length && (windows.length > 0 || credits)
         ? 'ok'
         : (accounts.find((account) => account.status !== 'ok')?.status ??
           'unavailable')
@@ -294,6 +301,11 @@ export function quotaAccountSnapshot(
     status,
     windows,
     source: 'quota-plugin',
+    ...(credits ? { balance: {
+      remaining: 'remaining' in credits ? credits.remaining : null,
+      unlimited: 'unlimited' in credits,
+      currency: 'credits',
+    } } : {}),
     plan: healthy.find((account) => account.plan)?.plan,
     observedAt: snapshot.observedAt,
     stale: accounts.some((account) => account.stale === true),

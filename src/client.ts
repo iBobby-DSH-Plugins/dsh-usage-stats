@@ -465,6 +465,7 @@ function fmtCurrency(amount: unknown, currency: unknown) {
   if (amount === void 0 || amount === null) return '—'
   const numeric = Number(amount)
   if (!Number.isFinite(numeric)) return '—'
+  if (currency === 'credits') return `${numeric} credits`
   try {
     return new Intl.NumberFormat(undefined, {
       style: 'currency',
@@ -816,10 +817,13 @@ function buildProviderChoices(providers: ProviderView[] | undefined) {
     : []
 }
 function providerChoiceLabel(provider: ProviderView, translate?: Translate) {
-  return typeof provider?.displayName === 'string' &&
+  const name = typeof provider?.displayName === 'string' &&
     provider.displayName.trim() !== ''
     ? provider.displayName
     : String(provider?.id ?? '')
+  return provider?.status === 'inactive' && translate
+    ? name + ' · ' + translate('account.status.inactive')
+    : name
 }
 /** Locale-safe template interpolation: `t("key", {a})` replaces `{a}`. */
 function interpolate(template: string, params?: Record<string, unknown>) {
@@ -1414,6 +1418,7 @@ function ModelQuotaReadout({
       translate,
       className: 'usg_composerQuotaHover',
       placement: 'above',
+      tapToOpen: true,
       accountLoading: false,
       accountError: null,
     },
@@ -1543,25 +1548,16 @@ const EMPTY_PROVIDER_OPTION: ProviderOption = Object.freeze({
   usageBaseURL: null,
   credentialRef: null,
 })
-/**
- * The keyed Models-page extension receives the real route id even if the
- * route uses a shared adapter namespace. A display-name guess would map
- * proxy-backed Z.ai routes to the wrong quota service.
- */
 function ProviderMonitorSettings({
-  provider,
-  configured,
+  providerId: id,
+  account,
 }: {
-  provider: { provider: string }
-  configured?: boolean
+  providerId: string
+  account?: AccountSnapshot | null
 }) {
-  const id = provider?.provider
   const [option, setOption] = react.useState(EMPTY_PROVIDER_OPTION)
   const [resolvedAdapter, setResolvedAdapter] = react.useState<
     string | null | undefined
-  >(null)
-  const [account, setAccount] = react.useState<
-    AccountSnapshot | null | undefined
   >(null)
   const [loading, setLoading] = react.useState(true)
   const [saveState, setSaveState] = react.useState('')
@@ -1584,7 +1580,7 @@ function ProviderMonitorSettings({
     setError('')
     setSaveState('')
     setLoading(true)
-    if (!expanded || !configured || typeof id !== 'string' || !id) return void 0
+    if (!expanded || !id) return void 0
     let mounted = true
     const previousSave = saverRef.current?.flush()
     const saver = createAutosave(
@@ -1604,11 +1600,6 @@ function ProviderMonitorSettings({
             detail: { providerId: id },
           }),
         )
-        const payload = await fetchJson(
-          '/api/usage-stats/account?provider=' + encodeURIComponent(id),
-          { headers: accountRequestHeaders() },
-        ).catch(() => null)
-        if (mounted && payload?.ok === true) setAccount(payload.account)
       },
       (state, failure) => {
         if (!mounted) return
@@ -1629,22 +1620,14 @@ function ProviderMonitorSettings({
       try {
         await previousSave
         if (!mounted) return
-        const [settings, balance] = await Promise.all([
-          fetchJson(
-            '/api/usage-stats/provider-options?provider=' +
-              encodeURIComponent(id),
-          ),
-          fetchJson(
-            '/api/usage-stats/account?provider=' + encodeURIComponent(id),
-            { headers: accountRequestHeaders() },
-          ).catch(() => null),
-        ])
+        const settings = await fetchJson(
+          '/api/usage-stats/provider-options?provider=' + encodeURIComponent(id),
+        )
         if (!mounted) return
         if (settings.ok !== true) throw new Error('settings unavailable')
         optionRef.current = { ...EMPTY_PROVIDER_OPTION, ...settings.option }
         setOption(optionRef.current)
         setResolvedAdapter(settings.resolvedAdapter!)
-        setAccount(balance?.ok === true ? balance!.account : null)
         setLoading(false)
       } catch (e) {
         if (mounted) setError(e instanceof Error ? e.message : String(e))
@@ -1655,8 +1638,8 @@ function ProviderMonitorSettings({
       mounted = false
       void saver.flush()
     }
-  }, [id, configured, expanded])
-  if (!configured || typeof id !== 'string' || id === '') return null
+  }, [id, expanded])
+  if (!id) return null
   const h = (
     name: string,
     currentValue: string,
@@ -1802,19 +1785,10 @@ function ProviderMonitorSettings({
         react.createElement(
           'span',
           { className: 'usg_providerExtrasStatus', role: 'status' },
-          saveState === 'waiting'
-            ? label('等待自动保存…', 'Waiting to save…')
-            : saveState === 'saving'
-              ? label('自动保存中…', 'Saving automatically…')
-              : saveState === 'saved'
-                ? label('已自动保存', 'Saved automatically')
-                : saveState === 'error'
-                  ? label(
-                      '自动保存失败；修改或离开输入框重试',
-                      'Autosave failed; edit or leave the field to retry',
-                    )
-                  : label('设置自动保存', 'Settings save automatically') +
-                    (resolvedAdapter ? ' · ' + resolvedAdapter : ''),
+          saveState === 'error'
+            ? label('自动保存失败，修改或离开输入框重试', 'Autosave failed. Edit or leave the field to retry.')
+            : label('设置自动保存', 'Settings save automatically') +
+              (resolvedAdapter ? ' · ' + resolvedAdapter : ''),
         ),
       ),
       error &&
@@ -2081,6 +2055,15 @@ function UsageStatsPanel({
       document.removeEventListener('keydown', onKeyDown, true)
     }
   }, [open])
+  react.useEffect(() => {
+    const onSaved = (event: Event & { detail?: { providerId?: string } }) => {
+      if (event.detail?.providerId === accountProvider)
+        setAccountEpoch((value) => value + 1)
+    }
+    window.addEventListener('usage-stats:provider-options-changed', onSaved)
+    return () =>
+      window.removeEventListener('usage-stats:provider-options-changed', onSaved)
+  }, [accountProvider])
   // Keep exactly one valid provider selected across independent provider
   // and subscription responses. DeepSeek remains the initial preference.
   react.useEffect(() => {
@@ -2382,6 +2365,17 @@ function UsageStatsPanel({
                                   selectedProviderInfo.id,
                                 ),
                               }),
+                          selectedProviderInfo &&
+                            react_jsx_runtime.jsx(
+                              ProviderMonitorSettings,
+                              {
+                                providerId: selectedProviderInfo.id,
+                                account: account?.id === selectedProviderInfo.id
+                                  ? account
+                                  : null,
+                              },
+                              selectedProviderInfo.id,
+                            ),
                           react_jsx_runtime.jsx('section', {
                             className: S.section,
                             children: react_jsx_runtime.jsx('h3', {
@@ -2779,11 +2773,13 @@ function QuotaHoverCard({
   children,
   className = S.footerButtons,
   placement = 'side',
+  tapToOpen = false,
 }: CardProps & {
   disabled?: boolean
   children?: React.ReactNode
   className?: string
   placement?: string
+  tapToOpen?: boolean
 }) {
   const [position, setPosition] = react.useState<{
     left: number
@@ -2793,6 +2789,8 @@ function QuotaHoverCard({
   const previewRef = react.useRef<HTMLDivElement | null>(null)
   const closeTimer = react.useRef<number | null>(null)
   const previewId = react.useId()
+  const touchPending = react.useRef(false)
+  const pinned = react.useRef(false)
   const enabled =
     !disabled &&
     provider != null &&
@@ -2805,6 +2803,8 @@ function QuotaHoverCard({
     closeTimer.current = null
   }
   const close = () => {
+    pinned.current = false
+    touchPending.current = false
     cancelClose()
     setPosition(null)
   }
@@ -2831,6 +2831,7 @@ function QuotaHoverCard({
     })
   }
   const leave = (event: React.MouseEvent | React.FocusEvent) => {
+    if (pinned.current) return
     const next = event.relatedTarget as Node | null
     if (
       next &&
@@ -2851,9 +2852,15 @@ function QuotaHoverCard({
       if (event.type === 'keydown' && event.key !== 'Escape') return
       close()
     }
+    const outside = (event: PointerEvent) => {
+      if (shouldDismissPanel(event.composedPath?.(), event.target, triggerRef.current, previewRef.current))
+        close()
+    }
+    document.addEventListener('pointerdown', outside, true)
     document.addEventListener('keydown', dismiss)
     window.addEventListener('resize', dismiss)
     return () => {
+      document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('keydown', dismiss)
       window.removeEventListener('resize', dismiss)
     }
@@ -2861,12 +2868,25 @@ function QuotaHoverCard({
   return react_jsx_runtime.jsxs('div', {
     className,
     ref: triggerRef,
-    onMouseEnter: show,
+    // A tap also synthesizes mouseenter and focus before click. Wait for
+    // the completed tap so scrolling never opens or immediately hides a card.
+    onPointerDownCapture: (event: React.PointerEvent<HTMLElement>) => {
+      if (previewRef.current?.contains(event.target as Node)) return
+      touchPending.current = event.pointerType === 'touch' || event.pointerType === 'pen'
+    },
+    onPointerCancel: () => { touchPending.current = false },
+    onMouseEnter: () => { if (!touchPending.current) show() },
     onMouseLeave: leave,
-    onFocus: show,
+    onFocus: () => { if (!touchPending.current) show() },
     onBlur: leave,
     onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
-      if (!previewRef.current?.contains(event.target as Node)) close()
+      if (previewRef.current?.contains(event.target as Node)) return
+      const touch = touchPending.current
+      touchPending.current = false
+      if (enabled && tapToOpen && touch) {
+        pinned.current = true
+        show()
+      } else close()
     },
     'aria-controls': enabled && position !== null ? previewId : void 0,
     children: [
@@ -3302,6 +3322,7 @@ function tariffWindowText(
   )
 }
 function provenanceLabel(provenance: unknown, translate: Translate) {
+  if (provenance === 'plugin') return translate('account.provenance.plugin')
   if (provenance === 'official') return translate('account.provenance.official')
   if (provenance === 'provider') return translate('account.provenance.provider')
   if (provenance === 'configured')
@@ -3417,7 +3438,8 @@ function SubscriptionContent({
               : status === 'unsupported'
                 ? translate('balance.unsupported')
                 : translate('subscription.unavailable')
-  return (status === 'ok' || provider.stale === true) && windows.length > 0
+  const partialQuota = provider.adapter === 'quota-source' && provider.partial?.includes('quota-account-failed')
+  return (status === 'ok' || provider.stale === true || partialQuota) && windows.length > 0
     ? react_jsx_runtime.jsx('div', {
         className: S.quotaList,
         children: windows.map((window, index) => {
@@ -3451,12 +3473,17 @@ function SubscriptionContent({
             : hasAmount
               ? formatQuotaNumber(window.amount!)
               : '—'
-          const label = quotaLabel(
+          const period = quotaLabel(
             window.kind,
             translate,
             window.label,
             window.windowSeconds,
           )
+          // The picker can show several accounts or metered features for one route.
+          const label = provider.adapter === 'quota-source' && window.label &&
+            (window.label.includes(' / ') || window.label.includes(' · '))
+            ? window.label
+            : period
           const countdown = formatResetCountdown(
             window.resetsAt,
             Date.now(),
@@ -3540,6 +3567,25 @@ function ProviderAccountCard({
   showSource = true,
 }: CardProps) {
   const ageMs = useAccountAge(account)
+  if (provider?.status === 'inactive' || account?.status === 'inactive')
+    return react_jsx_runtime.jsx('article', {
+      className: S.accountCard,
+      'data-provider': provider?.id,
+      children: react_jsx_runtime.jsxs('div', {
+        className: S.accountHead,
+        children: [
+          react_jsx_runtime.jsx('span', {
+            className: S.accountName,
+            children: provider?.displayName ?? provider?.id,
+          }),
+          react_jsx_runtime.jsx('span', {
+            className: S.accountStatus,
+            'data-status': 'inactive',
+            children: translate('account.status.inactive'),
+          }),
+        ],
+      }),
+    })
   const mode = account?.mode ?? provider!.accountMode ?? 'balance'
   const subscriptionMode = mode === 'subscription'
   const status =
@@ -4135,6 +4181,7 @@ const zh = {
   'account.balanceMode': 'API 余额',
   'account.loading': '正在加载供应商…',
   'account.status.loading': '查询中',
+  'account.status.inactive': '已不再使用',
   'account.status.signedOut': '未登录',
   'account.status.stale': '数据已过期',
   'account.status.blocked': '已阻止',
@@ -4160,6 +4207,7 @@ const zh = {
   'account.health.lastSuccess': '上次成功',
   'account.health.age': '数据年龄',
   'account.health.provenance': '数据来源',
+  'account.provenance.plugin': '供应商插件',
   'account.provenance.official': '官方接口',
   'account.provenance.provider': '供应商接口',
   'account.provenance.configured': '自定义配置',
@@ -4290,6 +4338,7 @@ const en = {
   'account.balanceMode': 'API balance',
   'account.loading': 'Loading providers…',
   'account.status.loading': 'Loading',
+  'account.status.inactive': 'No longer in use',
   'account.status.signedOut': 'Signed out',
   'account.status.stale': 'Stale data',
   'account.status.blocked': 'Blocked',
@@ -4322,6 +4371,7 @@ const en = {
   'account.health.lastSuccess': 'Last success',
   'account.health.age': 'Data age',
   'account.health.provenance': 'Source',
+  'account.provenance.plugin': 'Provider plugin',
   'account.provenance.official': 'Official API',
   'account.provenance.provider': 'Provider API',
   'account.provenance.configured': 'Configured',
@@ -4487,25 +4537,6 @@ function apply(ctx: ClientContext) {
       ModelQuotaReadout,
     ),
   )
-  // Official and generic pi-ai provider cards use these settings namespaces.
-  for (const key of [
-    'llm-pi-ai',
-    'llm-deepseek',
-    'llm-deepseek-api-key',
-    'llm-deepseek-account',
-  ]) {
-    ctx.slots.inject('settings.models.provider-card', () =>
-      ctx.slots.register(
-        {
-          name: 'settings.models.provider-card',
-          key,
-          id: 'usage-stats-provider-' + key,
-          order: 100,
-        },
-        ProviderMonitorSettings,
-      ),
-    )
-  }
 }
 //#endregion
 export {

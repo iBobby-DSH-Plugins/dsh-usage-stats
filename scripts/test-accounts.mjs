@@ -2089,14 +2089,35 @@ console.log("IPv4/IPv6 private-address classification ok");
 }
 
 {
+	const id = "zai-coding-cn";
+	let providers = [relay];
+	const reads = [];
 	const service = createAccountService({
-		credentials: credentials({}),
-		getProviders: async () => [relay],
-		config: validateAccountConfig({ monitors: { missing: { adapter: "general" } } }),
+		credentials: { resolve: async ref => { reads.push(ref); } },
+		getProviders: async () => providers,
+		config: validateAccountConfig({ monitors: {
+			[id]: { adapter: "zai-token-plan", displayName: "Z.ai CN" },
+			[relay.id]: { adapter: "general" }
+		} }),
 		deps: { includeLegacyProviders: false }
 	});
-	await assert.rejects(() => service.providerViews(), /unknown provider: missing/);
-	console.log("unknown monitor provider rejection ok");
+	await service.validate();
+	const view = async () => (await service.providerViews()).find(row => row.id === id);
+	assert.equal((await view()).displayName, "Z.ai CN");
+	assert.equal((await view()).status, "inactive");
+	assert.equal((await view()).configured, false);
+	assert.equal((await service.get(id, {force: true})).status, "inactive");
+	assert.deepEqual((await service.refreshDue({force:true})).map(row => row.id), [relay.id]);
+	assert.ok(reads.every(ref => ref === relay.apiKeyEnv));
+	providers = [...providers, {id, apiKeyEnv:"RESTORED_KEY"}];
+	assert.equal((await view()).status, "pending");
+	await service.get(id);
+	assert.ok(service.cached(id));
+	providers = [relay];
+	assert.equal((await view()).status, "inactive");
+	assert.equal(service.cached(id), null);
+	console.log("removed monitors remain visible without probing and recover on registration");
+
 }
 
 {

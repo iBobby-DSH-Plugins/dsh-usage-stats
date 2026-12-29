@@ -73,6 +73,7 @@ export interface WireData extends Record<string, unknown> {
 }
 
 export interface AccountSpec {
+  inactive?: boolean
   id: string
   displayName: string
   adapter: string | null

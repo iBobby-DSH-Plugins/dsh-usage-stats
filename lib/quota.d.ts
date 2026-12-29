@@ -8,6 +8,14 @@ export declare function createQuotaRegistry(): QuotaRegistry;
 export declare function quotaAccountSnapshot(base: Record<string, unknown>, snapshot: QuotaSnapshot): {
     partial?: string[] | undefined;
     reason?: "reauth-required" | "credential-conflict" | "persistence-failed" | "invalid-auth-file" | "file-unavailable" | "refresh-busy" | "unsupported-auth-mode" | undefined;
+    plan: string | undefined;
+    observedAt: number;
+    stale: boolean;
+    balance?: {
+        remaining: number | null;
+        unlimited: boolean;
+        currency: string;
+    } | undefined;
     status: "ok" | "not-configured" | "unauthorized" | "rate-limited" | "unavailable" | "invalid-response";
     windows: {
         windowSeconds?: number | undefined;
@@ -19,8 +27,5 @@ export declare function quotaAccountSnapshot(base: Record<string, unknown>, snap
         remainingPercent: number;
     }[];
     source: string;
-    plan: string | undefined;
-    observedAt: number;
-    stale: boolean;
 };
 //# sourceMappingURL=quota.d.ts.map

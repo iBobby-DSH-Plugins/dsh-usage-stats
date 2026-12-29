@@ -2216,6 +2216,10 @@ async function handleBalance(
       })
       return
     }
+    if (account.status === 'inactive') {
+      json(res, 200, { ok: true, status: 'inactive', provider: account.id, balance: null })
+      return
+    }
     // A subscription account may still expose a monetary pool — Command Code
     // reports plan credits next to its rolling windows — so this compat route
     // serves any account that actually has a balance, not just balance mode.

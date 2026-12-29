@@ -829,11 +829,19 @@ async function testConfigValidation(root) {
 		/display must be an object/
 	);
 	assert.equal(routes.size, 0, "malformed display settings must fail before routes are registered");
-	await assert.rejects(
-		() => plugin.apply(context, { monitors: { missing: { adapter: "general" } } }, { disableBackgroundRefresh: true }),
-		/unknown provider: missing/
-	);
-	assert.equal(routes.size, 0, "invalid provider config must fail before routes are registered");
+	await plugin.apply(context, { monitors: { missing: { adapter: "general" } } }, { disableBackgroundRefresh: true });
+	assert.ok(routes.size > 0, "removed provider must not block plugin startup");
+	for (const path of [plugin.PROVIDERS_PATH, plugin.ACCOUNT_PATH, plugin.BALANCE_PATH]) {
+		const response = makeResponse();
+		await routes.get(path)({ method: "GET", url: path + "?provider=missing&refresh=1",
+			headers: { host: "localhost:3080" }, socket: { remoteAddress: "127.0.0.1" } }, response);
+		assert.equal(response.status, 200);
+		const payload = JSON.parse(response.body);
+		assert.equal(payload.ok, true);
+		const item = payload.providers?.find(row => row.id === "missing") ?? payload.account ?? payload;
+		assert.equal(item.status, "inactive");
+		if (path !== plugin.PROVIDERS_PATH) assert.equal(item.balance, null);
+	}
 }
 
 async function testExportRoutes(root) {

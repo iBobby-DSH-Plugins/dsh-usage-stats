@@ -283,7 +283,7 @@ assert.deepEqual(optionalFollowDependencies, [["sessions", "modelDirectories"]],
 const slots = registrations.map(([name]) => name);
 assert.equal(slots.filter((slot) => slot === "sidebar.footer.action").length, 1);
 assert.equal(slots.filter((slot) => slot === "conversation.input.right").length, 1);
-assert.equal(slots.filter((slot) => slot === "settings.models.provider-card").length, 4);
+assert.equal(slots.filter((slot) => slot === "settings.models.provider-card").length, 0);
 const registrationBySlot = new Map(registrations);
 if (!registrationBySlot.has("sidebar.footer.action")) throw new Error("sidebar footer slot registration missing");
 for (const [, registerFn] of registrations) {
@@ -295,13 +295,11 @@ if (sidebarEntry?.options.id !== "usage-stats" || typeof sidebarEntry.component 
 const composerEntry = registeredEntries.find((entry) => entry.options.name === "conversation.input.right");
 assert.equal(composerEntry?.options.id, "usage-stats-model-quota");
 assert.equal(typeof composerEntry.component, "function");
-assert.deepEqual(registeredEntries.filter((entry) => entry.options.name === "settings.models.provider-card").map((entry) => entry.options.key).sort(),
-	["llm-deepseek", "llm-deepseek-account", "llm-deepseek-api-key", "llm-pi-ai"]);
-console.log("apply ok, sidebar action, composer quota and provider configuration slots");
+assert.ok(!registeredEntries.some(entry => entry.options.name.startsWith("settings.models")));
+console.log("apply ok, sidebar action and composer quota only");
 
-// Provider card settings are keyed to the route, not inferred from the card's vendor label.
 const extrasMarkup = renderToStaticMarkup(react.createElement(exports_.ProviderMonitorSettings,
-	{ provider: { provider: "zai", settingsNs: "llm-pi-ai" }, configured: true }));
+	{ providerId: "zai" }));
 assert.match(extrasMarkup, /data-provider-monitor-settings="zai"/);
 assert.match(extrasMarkup, /class="usg_providerExtrasStatus" role="status"/);
 const extrasRule = (name) => source.match(new RegExp(`\\.${name}\\{([^}]+)\\}`))?.[1] ?? "";
@@ -319,7 +317,7 @@ assert.doesNotMatch(extrasMarkup, /Actual billing backend|实际服务类型/);
 assert.match(extrasMarkup, /<option value="" selected=""><\/option>/, "an unset protocol override must select the blank option by default");
 assert.ok(source.includes('adapter: e.target.value === "" ? null : e.target.value'), "clearing the override must persist null rather than an empty adapter id");
 assert.ok(renderToStaticMarkup(react.createElement(exports_.ProviderMonitorSettings,
-	{ provider: { provider: "unconfigured" }, configured: false })).length === 0);
+	{ providerId: "" })).length === 0);
 // Loaded account mode, not its model/vendor name, controls metric-selector visibility.
 {
 	const savedFetch = globalThis.fetch;
@@ -330,7 +328,7 @@ assert.ok(renderToStaticMarkup(react.createElement(exports_.ProviderMonitorSetti
 				: { ok: true, account: { id: "monitor-test", mode, windows: mode === "subscription" ? [{ kind: "monthly" }] : [] } } });
 			let settings;
 			await act(async () => { settings = TestRenderer.create(react.createElement(exports_.ProviderMonitorSettings,
-				{ provider: { provider: "monitor-test" }, configured: true })); });
+				{ providerId: "monitor-test", account: { id: "monitor-test", mode } })); });
 			await act(async () => { settings.root.findByType("details").props.onToggle({ currentTarget: { open: true } }); });
 			const labels = settings.root.findAllByType("label").map((node) => node.findByType("span").props.children);
 			assert.equal(labels.includes("Show before model"), mode !== "balance", "only balance accounts hide the metric selector");
@@ -365,7 +363,7 @@ assert.ok(renderToStaticMarkup(react.createElement(exports_.ProviderMonitorSetti
 	const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 	try {
 		await act(async () => { settings = TestRenderer.create(react.createElement(exports_.ProviderMonitorSettings,
-			{ provider: { provider: "autosave-test" }, configured: true })); });
+			{ providerId: "autosave-test" })); });
 		await act(async () => { settings.root.findByType("details").props.onToggle({ currentTarget: { open: true } }); });
 		assert.equal(posts.length, 0, "loading must not save defaults");
 		assert.equal(settings.root.findAllByType("button").length, 0);
@@ -395,6 +393,7 @@ assert.ok(renderToStaticMarkup(react.createElement(exports_.ProviderMonitorSetti
 		await act(async () => { input(1).props.onBlur(); });
 		assert.equal(settings.root.findAllByProps({ role: "alert" }).length, 0);
 		assert.equal(stored.credentialRef, "RETRY_KEY");
+		assert.equal(settings.root.findByProps({ className: "usg_providerExtrasStatus" }).props.children, "Settings save automatically");
 		await act(async () => { select(0).props.onChange({ target: { value: "" } }); });
 		assert.deepEqual(stored, { adapter: null, displayMetric: "balance", usageBaseURL: null, credentialRef: null });
 		await act(async () => { select(0).props.onChange({ target: { value: "new-api" } }); });
@@ -525,6 +524,14 @@ const translateAccount = (key, params) => {
 	if (params?.ref !== void 0) return `${key}:${params.ref}`;
 	return key;
 };
+const inactive = { id: "zai-coding-cn", displayName: "Z.ai CN", status: "inactive" };
+assert.equal(providerChoiceLabel(inactive, translateAccount), "Z.ai CN · account.status.inactive");
+const inactiveMarkup = renderToStaticMarkup(react.createElement(ProviderAccountCard, {
+	provider: inactive, account: { status: "ok", balance: { remaining: 12345 } },
+	accountLoading: false, accountError: "stale-error", translate: translateAccount
+}));
+assert.match(inactiveMarkup, /data-status="inactive">account.status.inactive/);
+assert.doesNotMatch(inactiveMarkup, /12345|stale-error|action.retry|balance.error/);
 const deepseekAccount = {
 	id: "deepseek-official",
 	displayName: "DeepSeek",
@@ -574,6 +581,17 @@ if (!deepseekMarkup.includes("usg_accountCard") || !goMarkup.includes("usg_accou
 if (!deepseekMarkup.includes("data-account-mode=\"balance\"") || !deepseekMarkup.includes("DeepSeek") || deepseekMarkup.includes("progressbar")) throw new Error("DeepSeek must render only monetary balance data");
 if (!goMarkup.includes("data-account-mode=\"subscription\"") || !goMarkup.includes("OpenCode Go")) throw new Error("OpenCode Go must render the subscription account mode");
 if ((goMarkup.match(/role="progressbar"/g) ?? []).length !== 3 || !goMarkup.includes("width:88%")) throw new Error("OpenCode Go must render three quota meters");
+const partialQuotaMarkup = renderToStaticMarkup(react.createElement(ProviderAccountCard, {
+ provider: { id: 'dsh-opencode-go', displayName: 'DSH OpenCode Go' },
+ account: { ...goSubscription, adapter: 'quota-source', provenance: 'plugin', mode: 'subscription',
+   status: 'unauthorized', partial: ['quota-account-failed'],
+   windows: [{kind:'weekly', windowSeconds:604800, label:'Go #2 / weekly', remainingPercent:42}] },
+ accountLoading: false, accountError:null, translate:key=>key, onRetry:()=>{}
+}));
+assert.match(partialQuotaMarkup, /Go #2 \/ weekly/);
+assert.match(partialQuotaMarkup, /width:42%/);
+assert.match(partialQuotaMarkup, /account.provenance.plugin/);
+assert.match(partialQuotaMarkup, /data-status="unauthorized"/);
 // Cross-provider quota rows: canonical periods, remaining values and browser-local dates.
 {
 	const { quotaAccountSnapshot } = await import("../lib/quota.js");
@@ -683,6 +701,27 @@ if ((goMarkup.match(/role="progressbar"/g) ?? []).length !== 3 || !goMarkup.incl
 	act(() => wrapper().props.onMouseLeave({ relatedTarget: null }));
 	await act(async () => { await new Promise(resolve => setTimeout(resolve, 180)); });
 	assert.equal(previews().length, 0, "leaving closes the preview");
+	act(() => renderer.update(react.createElement(exports_.QuotaHoverCard, { ...props, tapToOpen: true })));
+	const touch = () => wrapper().props.onPointerDownCapture({ pointerType: "touch", target: triggerNode });
+	act(() => { touch(); wrapper().props.onPointerCancel(); });
+	assert.equal(previews().length, 0, "scrolling must not open the card");
+	act(() => { touch(); wrapper().props.onMouseEnter(); wrapper().props.onFocus(); });
+	assert.equal(previews().length, 0, "synthetic hover waits for the tap");
+	act(() => wrapper().props.onClickCapture({ target: triggerNode }));
+	assert.equal(previews().length, 1, "tap opens a persistent preview");
+	act(() => {
+		wrapper().props.onBlur({ relatedTarget: null });
+		wrapper().props.onMouseLeave({ relatedTarget: null });
+		listeners.get("pointerdown")({ target: previewNode, composedPath: () => [previewNode] });
+		wrapper().props.onClickCapture({ target: previewNode });
+	});
+	await act(async () => { await new Promise(resolve => setTimeout(resolve, 180)); });
+	assert.equal(previews().length, 1, "touch preview survives blur, leave and internal taps");
+	act(() => listeners.get("pointerdown")({ target: {}, composedPath: () => [] }));
+	assert.equal(previews().length, 0, "outside tap dismisses the preview");
+	act(() => renderer.update(react.createElement(exports_.QuotaHoverCard, props)));
+	act(() => { touch(); wrapper().props.onClickCapture({ target: triggerNode }); });
+	assert.equal(previews().length, 0, "sidebar taps remain reserved for the full panel");
 	for (const override of [
 		{ account: deepseekAccount, provider: { id: deepseekAccount.id } },
 		{ account: { ...props.account, windows: [] } },
@@ -1092,6 +1131,10 @@ console.log("DeepSeek Account request metadata headers ok");
 // panel's existing refresh/cache path.
 const originalFetch = globalThis.fetch;
 const integrationRequests = [];
+const panelEvents = new EventTarget();
+window.addEventListener = panelEvents.addEventListener.bind(panelEvents);
+window.removeEventListener = panelEvents.removeEventListener.bind(panelEvents);
+window.dispatchEvent = panelEvents.dispatchEvent.bind(panelEvents);
 document.addEventListener = () => {};
 document.removeEventListener = () => {};
 window.setInterval = () => 1;
@@ -1159,6 +1202,24 @@ assert.equal(storedWrites.length,writesBeforeRange,"ranking scope must not overw
 const selectedPicker = integrationRenderer.root.findByProps({ "aria-label": "account.provider" });
 if (selectedPicker.props.value !== "opencode-go") throw new Error(`sidebar panel must restore its persisted provider, got ${selectedPicker.props.value}`);
 if (!integrationRequests.some((request) => request.path.includes("/account?provider=opencode-go&activity=detail"))) throw new Error("the open detail panel must signal its provider to the central scheduler");
+const detailCount = () => integrationRequests.filter(r => r.path.includes("/account?provider=opencode-go&activity=detail")).length;
+const beforeSave = detailCount();
+await act(async () => { window.dispatchEvent(new CustomEvent("usage-stats:provider-options-changed", {detail:{providerId:"deepseek-official"}})); });
+assert.equal(detailCount(), beforeSave);
+await act(async () => { window.dispatchEvent(new CustomEvent("usage-stats:provider-options-changed", {detail:{providerId:"opencode-go"}})); });
+assert.equal(detailCount(), beforeSave + 1);
+const monitor = () => integrationRenderer.root.findByType(exports_.ProviderMonitorSettings);
+assert.equal(monitor().props.providerId, "opencode-go");
+assert.ok(!integrationRequests.some(r => r.path.includes("/provider-options")));
+await act(async () => {
+ monitor().findByType("details").props.onToggle({currentTarget:{open:true}});
+ await flushPanelEffects();
+});
+assert.ok(integrationRequests.some(r => r.path.endsWith("/provider-options?provider=opencode-go")));
+await act(async () => { selectedPicker.props.onChange({target:{value:"deepseek-official"}}); });
+assert.equal(monitor().props.providerId, "deepseek-official");
+assert.ok(!integrationRequests.some(r => r.path.endsWith("/provider-options?provider=deepseek-official")));
+await act(async () => { selectedPicker.props.onChange({target:{value:"opencode-go"}}); });
 const closeAction = integrationRenderer.root.findByProps({ "aria-label": "action.close" });
 await act(async () => {
 	closeAction.props.onClick();

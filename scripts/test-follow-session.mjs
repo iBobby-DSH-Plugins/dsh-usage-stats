@@ -8,7 +8,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let entry;
 const values=new Map(), writes=[];
 const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{values.set(k,String(v));writes.push([k,String(v)]);},removeItem:k=>values.delete(k)};
-globalThis.window={__ModuleLoader__:{load:x=>{entry=x;}},localStorage:storage,setInterval:()=>1,clearInterval:()=>{},getComputedStyle:()=>({display:'block'})};
+globalThis.window={__ModuleLoader__:{load:x=>{entry=x;}},localStorage:storage,addEventListener:()=>{},removeEventListener:()=>{},setInterval:()=>1,clearInterval:()=>{},getComputedStyle:()=>({display:'block'})};
 globalThis.document={querySelector:()=>null,createElement:()=>({dataset:{},appendChild:()=>{}}),head:{appendChild:()=>{}},body:{},documentElement:{lang:'en'},addEventListener:()=>{},removeEventListener:()=>{}};
 new Function(readFileSync(new URL('../lib/client.js',import.meta.url),'utf8'))();
 const ex=entry.factory(name=>name==='react'?React:name==='react/jsx-runtime'?jsx:name==='react-dom'?{createPortal:x=>x}:{});
@@ -99,7 +99,6 @@ await flush(()=>renderer.root.findByProps({'data-usage-stats-badge':true}).props
 assert.equal(follow().props.checked,false);await flush(()=>picker().props.onChange({target:{value:b}}));assert.equal(picker().props.value,b,'storage failure does not break current-page selection');
 await flush(()=>renderer.unmount());
 // Exercise the actual composer readout, not just the standalone hover wrapper.
-window.addEventListener=()=>{};window.removeEventListener=()=>{};
 window.innerWidth=1280;window.innerHeight=900;
 const trigger={getBoundingClientRect:()=>({right:1000,top:812,bottom:840}),contains:()=>false};
 await flush(()=>setFollowServices(live));

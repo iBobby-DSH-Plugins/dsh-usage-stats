@@ -121,3 +121,20 @@ test('independent sources coexist; partial multi-account failure stays visible',
   const result = await service(registry).get('chatgpt');
   assert.equal(result.status, 'unauthorized'); assert.deepEqual(result.partial, ['quota-account-failed']); assert.equal(result.windows.length, 2);
 });
+
+test('plugin credit balances remain separate from quota windows and never default to currency', async () => {
+  const registry = createQuotaRegistry()
+  const payload = snapshot()
+  payload.accounts[0].credits = {remaining: 8.75, secret: 'private'}
+  payload.accounts[0].windows.push({id: 'monthly', usedPercent: 65, label: 'monthly'})
+  registry.register(source({read: async () => payload}))
+  const result = await service(registry).get('chatgpt')
+  assert.deepEqual(result.balance, {remaining: 8.75, unlimited: false, currency: 'credits'})
+  assert.deepEqual(result.windows.map(w => w.kind), ['session','weekly','monthly'])
+  assert.equal(JSON.stringify(result).includes('private'),false)
+  payload.accounts[0].windows = []
+  payload.accounts[0].credits = {unlimited:true}
+  assert.equal((await service(registry).get('chatgpt')).balance.unlimited,true)
+  payload.accounts[0].credits = {remaining:-1}
+  assert.throws(()=>projectQuotaSnapshot(payload))
+})

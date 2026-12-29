@@ -12,6 +12,11 @@ export interface QuotaSnapshot {
         id: string;
         label?: string;
         plan?: string;
+        credits?: {
+            remaining: number;
+        } | {
+            unlimited: true;
+        };
         status: 'ok' | 'not-configured' | 'unauthorized' | 'rate-limited' | 'unavailable' | 'invalid-response';
         reason?: 'reauth-required' | 'credential-conflict' | 'persistence-failed' | 'invalid-auth-file' | 'file-unavailable' | 'refresh-busy' | 'unsupported-auth-mode';
         stale?: boolean;

@@ -70,6 +70,7 @@ const DEFAULT_REFRESH_POLICY = Object.freeze({
   rateLimitMaxMs: 3600000,
 })
 const PROVENANCE_KINDS = new Set([
+  'plugin',
   'official',
   'provider',
   'configured',
@@ -209,6 +210,7 @@ export function accountProvenance(
   if (PROVENANCE_KINDS.has(spec?.provenanceHint!)) return spec!.provenanceHint!
   const adapter = nonEmptyString(spec?.adapter)
   if (adapter === null) return 'unknown'
+  if (adapter === 'quota-source') return 'plugin'
   if (adapter === 'ark-coding-plan-cli') return 'experimental'
   if (adapter === 'declarative' || adapter === 'general') return 'configured'
   if (OFFICIAL_ADAPTERS.has(adapter)) return 'official'
@@ -3190,14 +3192,9 @@ export function createAccountService({
         known.add(providerId)
       }
     }
-    const unknown = Object.keys(config.monitors ?? {}).filter(
-      (providerId) => !known.has(providerId),
-    )
-    if (unknown.length > 0)
-      throw new Error(
-        `account monitor references unknown provider: ${unknown.join(', ')}`,
-      )
-    return providers.map((provider) => {
+    // Keep orphaned monitor settings selectable, without turning a route ID
+    // into a live adapter or borrowing its default credentials.
+    const result = providers.map((provider) => {
       const spec = resolveAccountSpec(provider, config)
       // A replaced Host service must not reuse another service's wallet or
       // in-flight query. The generation is internal and contains no identity.
@@ -3207,6 +3204,25 @@ export function createAccountService({
         spec.configKey += `:credit-host-${creditBalanceGeneration}`
       return spec
     })
+    for (const [id, monitor] of Object.entries(config.monitors ?? {})) {
+      if (known.has(id)) continue
+      cache.delete(id)
+      if (inflight.delete(id))
+        refreshGenerations.set(id, (refreshGenerations.get(id) ?? 0) + 1)
+      result.push({
+        id,
+        displayName: nonEmptyString(monitor.displayName) ?? id,
+        inactive: true,
+        adapter: null,
+        mode: null,
+        monitor,
+        configKey: 'inactive',
+        useDefaultZaiCredential: false,
+        useDefaultOpenCodeCredential: false,
+        overrideIncomplete: false,
+      })
+    }
+    return result
   }
 
   async function specById(providerId: string) {
@@ -3355,6 +3371,7 @@ export function createAccountService({
   ) {
     const spec = await specById(providerId)
     if (spec === null) return null
+    if (spec.inactive) return unavailableSnapshot(spec, 'inactive', now())
     if (activity !== null) touch(providerId, activity)
     // DeepSeek Account is Host-owned login state, not an API-key endpoint.
     // A real UI read carries client metadata, so refresh it directly instead
@@ -3379,7 +3396,7 @@ export function createAccountService({
   }
 
   async function refreshableSpecs() {
-    const all = await specs()
+    const all = (await specs()).filter((spec) => !spec.inactive)
     const keyed = await Promise.all(
       all.map(async (spec) => ({
         spec,
@@ -3435,7 +3452,7 @@ export function createAccountService({
           spec.apiKeyRef !== void 0
             ? (await resolveAccountCredential(spec, credentials)).value !== ''
             : false
-        let discoveredStatus = account?.status ?? 'pending'
+        let discoveredStatus = spec.inactive ? 'inactive' : (account?.status ?? 'pending')
         if (spec.adapter === 'ark-coding-plan-cli')
           credentialConfigured = Boolean(
             spec.monitor.arkCLIExecutable && spec.monitor.arkCLIProfile,

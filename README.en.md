@@ -20,7 +20,7 @@ Open Usage / Balance in the sidebar. Select a provider and month, then choose a 
 
 ## How do I see quotas?
 
-Configure monitoring on the provider card in Settings → Models. Supported accounts show quota beside the model selector. Avoid installing the upstream package alongside this fork.
+Open the bottom-left usage panel, select a provider and expand **Balance / quota monitoring** below its account card. Supported accounts show quota beside the model selector. Hover over the quota for plan details, or tap it on a touchscreen and tap outside to dismiss. Avoid installing the upstream package alongside this fork.
 
 Token counts come from DSH usage events. Quotas depend on provider APIs or host services. Missing data stays unknown. **Check your provider bill for actual charges.**
 
