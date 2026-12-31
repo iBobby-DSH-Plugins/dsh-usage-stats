@@ -1,13 +1,13 @@
 {
   "name": "@ychris12138/dsh-usage-stats",
   "description": "Token usage, provider accounts, session cost estimates, budgets, and exports for the dsh web GUI",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/iBobby-DSH-Plugins/dsh-usage-stats.git"
   },
   "engines": {
-    "dsh": "0.4.0-rc.1"
+    "dsh": "0.4.0-rc.2"
   },
   "homepage": "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats#readme",
   "bugs": "https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/issues",
@@ -43,6 +43,7 @@
     "docs/release-notes-v0.4.1.md",
     "docs/release-notes-v0.4.2.md",
     "docs/release-notes-v0.5.0.md",
+    "docs/release-notes-v0.5.1.md",
     "docs/release-plan-v0.3.7.md",
     "docs/pr153-accounting-review.md",
     "docs/provider-model-usage.md",
@@ -128,7 +129,7 @@
     "@types/react-dom": "19.3.0",
     "esbuild": "0.25.12",
     "yaml": "2.8.1",
-    "@deepseek-ai/dsh-host-webserver": "0.4.0-rc.1"
+    "@deepseek-ai/dsh-host-webserver": "0.4.0-rc.2"
   },
   "license": "SEE LICENSE IN LICENSE",
   "publishConfig": {

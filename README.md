@@ -1,12 +1,12 @@
 # 用量与额度统计
 
-<!-- stable-version: 0.5.0 -->
+<!-- stable-version: 0.5.1 -->
 
 简体中文 · [English](https://github.com/iBobby-DSH-Plugins/dsh-usage-stats/blob/main/README.en.md)
 
 按日期和供应商查看 Token 用量、费用估算和套餐剩余额度。
 
-已验证 DSH 0.4.0-rc.1 的源码、自动化检查及隔离 Web 加载，尚未在该版 Desktop 实测。
+已验证 DSH 0.4.0-rc.2 的源码、自动化检查及隔离 Web 加载，尚未完成 Desktop 实测。
 
 ## 安装与使用
 
