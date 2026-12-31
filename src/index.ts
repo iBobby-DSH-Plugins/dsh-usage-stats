@@ -164,12 +164,10 @@ const UPSTREAM_TIMEOUT_MS = 15000
  * previous ledger until its source can be read.
  */
 const CACHE_VERSION = 12
-/**
- * Stored logs read in parallel during a full scan. Each first open decodes and
- * verifies the whole artifact, so a small batch overlaps that work without
- * flooding the persistence backend.
- */
-const PERSISTED_READ_CONCURRENCY = 4
+// Even a tail read can decode the entire compressed artifact in the Host.
+const LARGE_LOG_BYTES = 64 * 1024 * 1024
+type ScanMode = boolean | 'background'
+type CollectionOptions = { scanPersisted?: ScanMode }
 /**
  * How long a UI read waits for an in-flight collection to publish its loaded
  * cache before falling back to that collection's own result.
@@ -297,7 +295,7 @@ function cachePath() {
 
 let loadedCache: Cache | null = null
 let loadPromise: Promise<Cache> | null = null
-let inflight: { scanPersisted: boolean; promise: Promise<Collection> } | null =
+let inflight: { scanPersisted: ScanMode; promise: Promise<Collection> } | null =
   null
 
 /**
@@ -820,12 +818,13 @@ async function saveCache(ctx: HostContext, cache: Cache) {
  * collection; it waits for that run and then performs its own full pass.
  */
 function withCollectionLock(
-  scanPersisted: boolean,
+  scanPersisted: ScanMode,
   run: () => Promise<Collection>,
 ): Promise<Collection> {
   if (inflight !== null) {
-    if (!scanPersisted || inflight.scanPersisted) return inflight.promise
-    const waitForLive = () => withCollectionLock(true, run)
+    if (!scanPersisted || inflight.scanPersisted === true ||
+        scanPersisted === inflight.scanPersisted) return inflight.promise
+    const waitForLive = () => withCollectionLock(scanPersisted, run)
     return inflight.promise.then(waitForLive, waitForLive)
   }
   const entry = {
@@ -849,6 +848,7 @@ function withCollectionLock(
  */
 function normalizeSnapshot(entry: PersistedEntry) {
   return {
+    sizeBytes: entry?.sizeBytes,
     inheritedEventCount: inheritedCutOf(entry),
     header:
       entry !== null && typeof entry === 'object'
@@ -1197,9 +1197,9 @@ async function waitForLoadedCache(deadlineMs: number) {
 export async function collectUsage(
   ctx: HostContext,
   config: ConfigValue = { monitors: {}, budgets: validateBudgetConfig() },
-  options: { scanPersisted?: boolean } = {},
+  options: CollectionOptions = {},
 ): Promise<Collection> {
-  const scanPersisted = options?.scanPersisted !== false
+  const scanPersisted = options.scanPersisted ?? true
   if (!scanPersisted && inflight !== null && inflight.scanPersisted) {
     const cache = loadedCache ?? (await waitForLoadedCache(UI_CACHE_WAIT_MS))
     if (cache !== null) return renderCachedCollection(ctx, cache, config)
@@ -1242,66 +1242,72 @@ export async function collectUsage(
     }
     const live = ctx.get('sessions')
     const attached = new Set()
-    if (live !== void 0) {
-      for (const session of live.list()) {
-        attached.add(session.id)
-        const liveAdapter = liveSessionAdapter(session)
-        let state = cache.sessions[session.id]
-        let stateChanged = false
-        if (state === void 0) {
-          state = createUsageState()
-          stateChanged = true
-        }
-        if (
-          typeof session.title === 'string' &&
-          state.title !== session.title
-        ) {
-          state.title = session.title
-          stateChanged = true
-        }
-        // Read the exact live inherited offset; timestamps and parent IDs
-        // cannot prove which historical usage this Session copied.
-        const inheritedCount = inheritedCutOf(session)
-        const count = liveAdapter.count()
-        // A partially restored live Session cannot settle a pending migration.
-        // Preserve both the cached totals and the requirement to replay from zero.
-        if (count === 0 && state.kind === undefined && state.days.size > 0)
-          continue
-        // Every reset below needs events to fold afterwards; a snapshot that is
-        // empty or still being restored must leave the folded history alone.
-        if (state.kind !== 'live' && count > 0) {
-          // Live/persisted transition: refold the whole in-memory log.
-          resetUsageState(state)
-          stateChanged = true
-        }
-        if (count < (state.consumed ?? 0) && count > 0) {
-          // The in-memory log shrank below the folded cursor — DSH
-          // restores sessions from disk as compressed summaries after
-          // a restart, so a positional cursor from the pre-restart
-          // full log would silently freeze this session's stats
-          // forever (#23). The cursor is meaningless against the
-          // rebuilt log: refold it from scratch.
-          resetUsageState(state)
-          stateChanged = true
-        }
-        if (inheritedCount !== state.inheritedEventCount) {
-          state.inheritedEventCount = inheritedCount
-          stateChanged = true
-        }
-        if ((state.consumed ?? 0) < count) {
-          applyUsageDelta(state, liveAdapter.tail(state.consumed ?? 0), {
-            estimateCost,
-          })
-          state.consumed = count
-          stateChanged = true
-        }
-        if (state.kind !== 'live') {
-          state.kind = 'live'
-          stateChanged = true
-        }
-        cache.sessions[session.id] = state
-        if (stateChanged) markCacheChanged(cache)
+    const foldLive = (session: LiveSession) => {
+      attached.add(session.id)
+      const liveAdapter = liveSessionAdapter(session)
+      let state = cache.sessions[session.id]
+      let stateChanged = false
+      if (state === void 0) {
+        state = createUsageState()
+        stateChanged = true
       }
+      if (
+        typeof session.title === 'string' &&
+        state.title !== session.title
+      ) {
+        state.title = session.title
+        stateChanged = true
+      }
+      // Read the exact live inherited offset; timestamps and parent IDs
+      // cannot prove which historical usage this Session copied.
+      const inheritedCount = inheritedCutOf(session)
+      const count = liveAdapter.count()
+      // A partially restored live Session cannot settle a pending migration.
+      // Preserve both the cached totals and the requirement to replay from zero.
+      if (count === 0 && state.kind === undefined && state.days.size > 0)
+        return
+      // Every reset below needs events to fold afterwards; a snapshot that is
+      // empty or still being restored must leave the folded history alone.
+      if (state.kind !== 'live' && count > 0) {
+        // Live/persisted transition: refold the whole in-memory log.
+        resetUsageState(state)
+        stateChanged = true
+      }
+      if (count < (state.consumed ?? 0) && count > 0) {
+        // The in-memory log shrank below the folded cursor — DSH
+        // restores sessions from disk as compressed summaries after
+        // a restart, so a positional cursor from the pre-restart
+        // full log would silently freeze this session's stats
+        // forever (#23). The cursor is meaningless against the
+        // rebuilt log: refold it from scratch.
+        resetUsageState(state)
+        stateChanged = true
+      }
+      if (inheritedCount !== state.inheritedEventCount) {
+        state.inheritedEventCount = inheritedCount
+        stateChanged = true
+      }
+      if ((state.consumed ?? 0) < count) {
+        applyUsageDelta(state, liveAdapter.tail(state.consumed ?? 0), {
+          estimateCost,
+        })
+        state.consumed = count
+        stateChanged = true
+      }
+      if (state.kind !== 'live') {
+        state.kind = 'live'
+        stateChanged = true
+      }
+      cache.sessions[session.id] = state
+      if (stateChanged) markCacheChanged(cache)
+    }
+    for (const session of live?.list() ?? []) foldLive(session)
+    // A restore may finish while listing the store or reading another log.
+    const foldIfAttached = (id: string) => {
+      const session = ctx.get('sessions')?.get?.(id)
+      if (!session) return false
+      foldLive(session)
+      return true
     }
     const persistence = ctx.get('sessionPersistence')
     const persistedIds = new Set()
@@ -1322,13 +1328,16 @@ export async function collectUsage(
         }[] = []
         for (const {
           header: meta,
+          sizeBytes,
           revision,
           inheritedEventCount,
         } of snapshots) {
           const id = meta?.id
           if (typeof id !== 'string' || id === '') continue
           persistedIds.add(id)
-          if (attached.has(id)) continue
+          if (attached.has(id) || foldIfAttached(id)) continue
+          if (scanPersisted === 'background' && (sizeBytes ?? 0) >= LARGE_LOG_BYTES)
+            continue
           let state = cache.sessions[id]
           let stateChanged = false
           if (state === void 0) {
@@ -1373,40 +1382,31 @@ export async function collectUsage(
             })
         }
         const failures: { id: string; error: unknown; refused: boolean }[] = []
-        let cursor = 0
-        const worker = async () => {
-          for (;;) {
-            const index = cursor
-            cursor += 1
-            if (index >= pending.length) return
-            const { id, state, revision, knownCut, seeded } = pending[index]
-            try {
-              if (
-                await foldPersistedSession(
-                  ctx,
-                  persistence,
-                  id,
-                  state,
-                  estimateCost,
-                  revision,
-                  knownCut,
-                  seeded,
-                )
+        // Open one artifact at a time, including explicit exports.
+        for (const { id, state, revision, knownCut, seeded } of pending) {
+          if (foldIfAttached(id)) continue
+          try {
+            if (
+              await foldPersistedSession(
+                ctx,
+                persistence,
+                id,
+                state,
+                estimateCost,
+                revision,
+                knownCut,
+                seeded,
               )
-                markCacheChanged(cache)
-              refusedStoredReads.delete(id)
-            } catch (error) {
-              const refused = isStoredLogRefusal(error)
-              if (refused && typeof revision === 'string')
-                refusedStoredReads.set(id, revision)
-              failures.push({ id, error, refused })
-            }
+            )
+              markCacheChanged(cache)
+            refusedStoredReads.delete(id)
+          } catch (error) {
+            const refused = isStoredLogRefusal(error)
+            if (refused && typeof revision === 'string')
+              refusedStoredReads.set(id, revision)
+            failures.push({ id, error, refused })
           }
         }
-        // Bounded concurrency: each stored log costs a full decode on its first
-        // open, so a strictly sequential pass over a large store takes minutes.
-        const workers = Math.min(PERSISTED_READ_CONCURRENCY, pending.length)
-        await Promise.all(Array.from({ length: workers }, worker))
         if (failures.length > 0) {
           // One summary per scan. A deterministic refusal is reported once and
           // then skipped until its log changes; a transient failure reappears
@@ -1438,11 +1438,15 @@ export async function collectUsage(
       // A settled session is read now instead of waiting for the next full
       // scan, so a finished sub-agent shows up in the panel immediately.
       for (const id of settledIds) {
-        if (persistedIds.has(id)) continue
+        if (persistedIds.has(id) || foldIfAttached(id)) continue
         let state = cache.sessions[id]
         let stateChanged = state === void 0
         if (state === void 0) state = createUsageState()
         try {
+          if (scanPersisted !== true && persistence.stat) {
+            const meta = await persistence.stat(id)
+            if (foldIfAttached(id) || (meta?.sizeBytes ?? 0) >= LARGE_LOG_BYTES) continue
+          }
           if (
             await foldPersistedSession(
               ctx,
@@ -1767,7 +1771,7 @@ export async function collectSessionContext(
 export async function collectActiveAccountIds(
   ctx: HostContext,
   config: ConfigValue = { monitors: {} },
-  options = { scanPersisted: false },
+  options: CollectionOptions = { scanPersisted: false },
 ) {
   await collectUsage(ctx, config, options)
   const sessions = ctx.get('sessions')?.list?.() ?? []
@@ -2309,6 +2313,7 @@ export function startBackgroundRefresh(
   let timer: ReturnType<typeof setTimeout> | null = null
   let scheduleGeneration = 0
   let nextUsageAt = 0
+  let initialUsage = true
   const now = deps.now ?? Date.now
   const usageIntervalMs = deps.usageIntervalMs ?? ACCOUNT_REFRESH_MS
   const setTimer = deps.setTimeout ?? setTimeout
@@ -2360,14 +2365,17 @@ export function startBackgroundRefresh(
     active = (async () => {
       const at = now()
       if (force || at >= nextUsageAt) {
+        // Keep account activation immediate without competing with Host recovery.
+        const scanPersisted: ScanMode = force || (!initialUsage && 'background')
+        initialUsage = false
         try {
           if (accountRefreshEnabled)
             accounts.setActiveProviders(
               await collectActiveAccountIds(ctx, config, {
-                scanPersisted: true,
+                scanPersisted,
               }),
             )
-          else await collectUsage(ctx, config, { scanPersisted: true })
+          else await collectUsage(ctx, config, { scanPersisted })
         } catch (error) {
           ctx.logger.warn(
             `usage-stats: background usage refresh failed: ${String(error)}`,

@@ -1074,6 +1074,7 @@ async function testCommandCodeCreditsOnLegacyBalanceRoute(root) {
 async function testBackgroundRefresh(root) {
 	const plugin = await freshModule("background", join(root, "background"));
 	let refreshes = 0;
+	let listings = 0;
 	let delay = null;
 	let tick = null;
 	let cleared = false;
@@ -1085,7 +1086,7 @@ async function testBackgroundRefresh(root) {
 	const session = { id: "active-session", events: [routeEvent(0, "route-a", "shared-model")] };
 	const ctx = makeContext({
 		sessions: { list: () => [session], get: (id) => id === session.id ? session : void 0 },
-		persistence: { listSnapshots: async () => [], list: async () => [] }
+		persistence: { list: async () => { listings++; return []; } }
 	});
 	const cleanup = plugin.startBackgroundRefresh(ctx, {
 		setActiveProviders: (ids) => { activeSets.push([...ids]); },
@@ -1106,6 +1107,7 @@ async function testBackgroundRefresh(root) {
 		clearTimeout: () => { cleared = true; }
 	});
 	await cleanup.ready;
+	assert.equal(listings, 0, "startup must leave the disk to session recovery");
 	assert.equal(delay, 60000, "one central timer must target the earliest account/usage deadline");
 	assert.equal(refreshes, 1, "background refresh must run immediately at startup");
 	assert.deepEqual(activeSets.at(-1), ["route-a"], "active providers must come from existing session route identity");
@@ -1117,6 +1119,7 @@ async function testBackgroundRefresh(root) {
 	assert.equal(cleared, true, "rearming must clear the previously scheduled central timer");
 	clock += 15000;
 	await cleanup.refreshNow();
+	assert.equal(listings, 1);
 	assert.equal(refreshes, 2, "manual scheduler wake must reuse the central refresh path");
 	await cleanup();
 	assert.equal(cleared, true);
@@ -1498,6 +1501,8 @@ async function testSettledSessionRefresh(root) {
 	assert.deepEqual([...new Set(counters.reads.map(([id]) => id))].sort(), ["child", "orphan"]);
 
 	const readsBefore = counters.reads.length;
+	context.get("sessionPersistence").stat = async () => ({ sizeBytes: 128 * 1024 ** 2 });
+	listeners.get("session/disposed")({ id: "large-disposed" });
 	const quiet = await plugin.collectUsage(context, { monitors: {} }, { scanPersisted: false });
 	assert.equal(quiet.total.tokens, 131, "a settled session must not double count on later panel requests");
 	assert.equal(counters.reads.length, readsBefore, "a drained disposal record must not re-read storage");
@@ -1727,6 +1732,36 @@ async function testUiReadServesOnePublishedGeneration(root) {
 	assert.equal(rowSum(after), 16);
 }
 
+async function testRecoveryScan(root) {
+	const plugin = await freshModule("recovery", join(root, "recovery"));
+	const live = new Map();
+	const opened = [];
+	const logs = new Map([["small", 2], ["restoring", 3], ["large", 5]]);
+	const persistence = {
+		list: async () => [...logs].map(([id, tokens]) => ({
+			header: { id }, revision: String(tokens), sizeBytes: id === "large" ? 64 * 1024 ** 2 : 1024
+		})),
+		open: async (id) => {
+			opened.push(id);
+			if (id === "small") live.set("restoring", { id: "restoring", events: [usageEvent(0, 7)] });
+			const events = id === "large" && logs.get(id) === 8
+				? [usageEvent(0, 5), usageEvent(1, 3)] : [usageEvent(0, logs.get(id))];
+			return { read: async (from) => ({ events: events.slice(from) }), close: async () => {} };
+		}
+	};
+	const ctx = makeContext({ sessions: { list: () => [...live.values()], get: id => live.get(id) }, persistence });
+	const background = () => plugin.collectUsage(ctx, undefined, { scanPersisted: "background" });
+	const scan = background();
+	const full = plugin.collectUsage(ctx);
+	assert.equal((await scan).total.tokens, 9, "fold a newly live session in the same pass");
+	assert.equal((await full).total.tokens, 14, "export must not reuse the limited scan");
+	assert.deepEqual(opened, ["small", "large"]);
+	logs.set("large", 8);
+	assert.equal((await background()).total.tokens, 14, "retain previous totals for deferred logs");
+	assert.deepEqual(opened, ["small", "large"]);
+	assert.equal((await plugin.collectUsage(ctx)).total.tokens, 17, "a deferred revision remains eligible for export");
+}
+
 /** Stored logs are read with bounded concurrency, and totals stay exact (#113). */
 async function testBoundedConcurrentStoredReads(root) {
 	const plugin = await freshModule("bounded-reads", join(root, "bounded-reads"));
@@ -1749,8 +1784,7 @@ async function testBoundedConcurrentStoredReads(root) {
 	const context = makeContext({ sessions: { list: () => [] }, persistence });
 	const usage = await plugin.collectUsage(context);
 	assert.equal(usage.total.tokens, ids.length, "every stored session is folded exactly once");
-	assert.ok(peak > 1, `stored reads must overlap (peak ${peak})`);
-	assert.ok(peak <= 4, `stored reads must stay bounded (peak ${peak})`);
+	assert.equal(peak, 1, "each full decode must finish before the next starts");
 }
 
 /**
@@ -2288,6 +2322,7 @@ try {
 	await testTransientReadFailureIsRetried(root);
 	await testUiReadServesOnePublishedGeneration(root);
 	await testBoundedConcurrentStoredReads(root);
+	await testRecoveryScan(root);
 	await testConfiguredProvidersIncludeRegisteredRoutes(root);
 	await testRegistryRoutesDoNotMovePricingFingerprint(root);
 	await testPricingTransitionKeepsTokenFolds(root);

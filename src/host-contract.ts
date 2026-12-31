@@ -21,10 +21,12 @@ export interface PersistedEntry {
   id?: string
   title?: string
   isSeeded?: boolean
+  sizeBytes?: number
   revision?: string
   inheritedEventCount?: number
 }
 export interface Persistence {
+  stat?(id: string): Promise<PersistedEntry | undefined>
   list(): Promise<PersistedEntry[]>
   listSnapshots?(): Promise<PersistedEntry[]>
   open?(
